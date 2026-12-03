@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 $('tok').value=store.get('dc_token')||'';
-let halted=false,loaded=[],queue=[],cur=-1,player=null,ready=false,pend=null,busy=false;
+let halted=false,loaded=[],queue=[],cur=-1,player=null,ready=false,pend=null,busy=false,rejected=[],lastInfo='';
 
 async function api(path){
   const sep=path.includes('?')?'&':'?';
@@ -220,13 +220,19 @@ $('go').onclick=async()=>{
   busy=true;
   try{
     let all=[],aliasNames=[];const artistIds=[aid];
-    if(aid&&$('alias').checked){
-      const d=await api('/artists/'+aid),al=d.aliases||[];
-      aliasNames=al.map(x=>x.name);al.forEach(x=>artistIds.push(String(x.id)));
-      status('エイリアス '+al.length+'件を含めます'+(al.length?'：'+al.map(x=>cleanName(x.name)).slice(0,6).join('、')+(al.length>6?' ほか':''):'（登録がありません）'));
+    let nameVars=[];
+    if(aid&&(lid||$('alias').checked)){
+      const d=await api('/artists/'+aid);
+      nameVars=d.namevariations||[];
+      if($('alias').checked){
+        const al=d.aliases||[];
+        aliasNames=al.map(x=>x.name);al.forEach(x=>artistIds.push(String(x.id)));
+        status('エイリアス '+al.length+'件を含めます'+(al.length?'：'+al.map(x=>cleanName(x.name)).slice(0,6).join('、')+(al.length>6?' ほか':''):'（登録がありません）'));
+      }
       await sleep(1100);
     }
-    if(lid)af=artistFilter(aliasNames);
+    if(lid)af=artistFilter([...nameVars,...aliasNames]);
+    lastInfo=lid?('レーベルID '+lid+(chosen.artists?' ／ アーティスト照合に使った名前: '+[chosen.artists.title,...nameVars,...aliasNames].join(' , '):(aq?' ／ アーティスト照合（入力文字）: '+aq:''))):('アーティストID '+artistIds.join(', ')+'のリリース一覧から取得');
     const bases=lid?['/labels/'+lid+'/releases']:artistIds.map(i=>'/artists/'+i+'/releases');
     for(let bi=0;bi<bases.length&&!halted;bi++){
       let page=1,pages=1;
@@ -243,36 +249,55 @@ $('go').onclick=async()=>{
       all=all.filter(r=>(r.type==='release'||(r.type==='master'&&r.main_release))&&(!r.role||r.role==='Main'))
         .map(r=>{if(r.type==='master'){nMaster++;return{...r,id:r.main_release,masterId:r.id}}nSingle++;return r});
     }
-    const seenId=new Set();
-    const hit=all.filter(r=>(!lid||ok((r.catno||'').trim()))&&(!af||af(r.artist))&&(!useYear||(r.year&&r.year>=y1&&r.year<=y2))).filter(r=>!seenId.has(r.id)&&seenId.add(r.id));
+    const seenId=new Set(),hit=[],idMode=!!(lid&&aid);rejected=[];
+    for(const r of all){
+      let why='';
+      if(lid&&!ok((r.catno||'').trim()))why='カタログ番号が一致しない';
+      else if(af&&!idMode&&!af(r.artist))why='アーティスト名が一致しない';
+      else if(useYear&&!(r.year&&r.year>=y1&&r.year<=y2))why='年が範囲外（'+(r.year||'未登録')+'）';
+      if(why){rejected.push({id:r.id,catno:r.catno||'',artist:r.artist||'',title:r.title||'',year:r.year,why});continue}
+      if(seenId.has(r.id))continue;seenId.add(r.id);
+      r.nameHit=!af||af(r.artist);
+      hit.push(r);
+    }
     hit.sort(SORTS[$('fsort').value]||SORTS.ord);
+    if(idMode){const h1=hit.filter(r=>r.nameHit),h2=hit.filter(r=>!r.nameHit);hit.length=0;hit.push(...h1,...h2);lastInfo+=' ／ 名前が合わないリリースは、詳細のアーティストIDで確認（確認したID: '+artistIds.join(', ')+'）'}
     let n=0,done=0;
+    const prog=()=>{$('pb').style.width=(100*done/hit.length)+'%';status('詳細取得 '+done+'/'+hit.length+'件／条件に合う '+loaded.length+'件／動画あり '+loaded.filter(x=>x.videos.length).length+'件'+(idMode?'（アーティストIDで照合）':''))};
     for(const r of hit){
       if(halted)break;
       done++;
+      const needIds=idMode&&!r.nameHit;
       let rel=null;const key='dc_rel4_'+r.id,c=store.get(key);
-      if(c){rel=JSON.parse(c);if(!lid&&!rel.labels)rel=null}
+      if(c){rel=JSON.parse(c);if((!lid&&!rel.labels)||(needIds&&!rel.aids))rel=null}
       if(!rel){
         const d=await api('/releases/'+r.id);
         rel={id:r.id,catno:r.catno,year:r.year,title:d.title,
           artist:(d.artists||[]).map(a=>a.name.replace(/\s\(\d+\)$/,'')).join(', '),
           labels:(d.labels||[]).map(l=>({name:l.name,catno:l.catno})),
+          aids:(d.artists||[]).map(a=>a.id),xids:(d.extraartists||[]).map(a=>a.id),
           vs:(d.videos||[]).map(v=>({uri:v.uri,title:v.title,duration:v.duration})),tl:flat(d.tracklist).map(t=>({title:t.title,position:t.position,duration:t.duration}))};
         store.set(key,JSON.stringify(rel));
         await sleep(1100);
+      }
+      if(needIds){
+        const idset=new Set(artistIds.map(String));
+        if(!(rel.aids||[]).concat(rel.xids||[]).some(x=>idset.has(String(x)))){
+          rejected.push({id:r.id,catno:r.catno||'',artist:r.artist||'',title:rel.title||'',year:r.year,why:'アーティストIDが一致しない（詳細で確認）'});
+          prog();continue;
+        }
       }
       if(lid)rel.catno=r.catno;
       else{
         const cl=(rel.labels||[]).map(l=>(l.catno||'').trim()).filter(x=>x&&x.toLowerCase()!=='none');
         let cat=cl.find(x=>ok(x));
         if(cat===undefined&&!cl.length&&ok(''))cat='';
-        if(cat===undefined){$('pb').style.width=(100*done/hit.length)+'%';status('詳細取得 '+done+'/'+hit.length+'件／条件に合う '+loaded.length+'件');continue}
+        if(cat===undefined){prog();continue}
         rel.catno=cat;
       }
       if(r.year)rel.year=r.year;
       rel.videos=orderVideos(rel.vs,rel.tl);loaded.push(rel);n++;addToQueue(rel);
-      $('pb').style.width=(100*done/hit.length)+'%';
-      status('詳細取得 '+done+'/'+hit.length+'件／条件に合う '+loaded.length+'件／動画あり '+loaded.filter(x=>x.videos.length).length+'件');
+      prog();
     }
     status((halted?'中断：':'完了：')+'全'+all.length+'件'+(lid?'':'（マスター '+nMaster+'件・単独リリース '+nSingle+'件）')+'中 '+loaded.length+'件が条件に一致、'+loaded.filter(x=>x.videos.length).length+'件にYouTube動画あり。');
   }catch(e){status(e.message,1)}
@@ -459,6 +484,7 @@ const sel=new Set(),excluded=new Set();let anchor=-1;
 const key=t=>t.rid+':'+t.yt;
 function diagnose(){
   const c=$('dcat').value.trim().toLowerCase(),W=winners(),o=[];
+  if(lastInfo)o.push('取得条件: '+lastInfo,'');
   loaded.filter(r=>!c||(r.catno||'').toLowerCase().includes(c)).forEach(r=>{
     o.push('■ release '+r.id+' / '+r.catno+' / '+r.artist+' / '+r.title+' ('+(r.year||'-')+')');
     if(r.labels&&r.labels.length)o.push('  このリリースのレーベル／カタログ番号: '+r.labels.map(l=>l.name+' '+l.catno).join(' ／ '));
@@ -470,6 +496,11 @@ function diagnose(){
     r.videos.forEach(v=>{const i=W.info.get(r.id+':'+v.yt)||{};o.push('    '+v.title+' | '+(v.pos||'-')+' '+(v.tt||'(なし)')+' | '+(v.sc||0).toFixed(2)+' | '+(i.key||'-')+' | '+(i.why||'-'))});
     o.push('');
   });
+  const rj=rejected.filter(r=>!c||[r.id,r.catno,r.artist,r.title].join(' ').toLowerCase().includes(c));
+  if(rejected.length){
+    o.push('■ 条件で除外されたリリース（取得時の一覧に載っていたもの）'+rj.length+'件'+(rj.length>200?'（先頭200件）':''));
+    rj.slice(0,200).forEach(r=>o.push('  '+r.id+' | '+(r.catno||'-')+' | '+(r.artist||'-')+' | '+(r.title||'-')+' | '+(r.year||'-')+' | '+r.why));
+  }
   $('dout').value=o.join('\n')||'該当なし';
 }
 $('dgo').onclick=diagnose;
