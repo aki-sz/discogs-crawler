@@ -233,7 +233,14 @@ $('go').onclick=async()=>{
         status('エイリアス '+al.length+'件を含めます'+(al.length?'：'+al.map(x=>cleanName(x.name)).slice(0,6).join('、')+(al.length>6?' ほか':''):'（登録がありません）'));
       }
       if($('grp').checked){
-        const gr=d.groups||[];
+        // Discogsでは、グループのメンバーとして登録されているのが別名義（例: Styles & Breeze のメンバーは Darren Mew）のことが多いため、別名義のグループも調べる
+        const gr=[...(d.groups||[])];
+        const als=(d.aliases||[]).slice(0,15);
+        for(let k=0;k<als.length&&!halted;k++){
+          status('別名義のグループを確認中… '+(k+1)+'/'+als.length+'（'+cleanName(als[k].name)+'）');
+          try{const ad=await api('/artists/'+als[k].id);(ad.groups||[]).forEach(x=>{if(!gr.some(y=>y.id===x.id))gr.push(x)})}catch(e){}
+          await sleep(1100);
+        }
         gr.forEach(x=>{aliasNames.push(x.name);artistIds.push(String(x.id))});
         status('グループ '+gr.length+'件の楽曲を含めます'+(gr.length?'：'+gr.map(x=>cleanName(x.name)).slice(0,6).join('、')+(gr.length>6?' ほか':''):'（登録がありません）'));
         grpNames=gr.map(x=>cleanName(x.name)+'('+x.id+')');
