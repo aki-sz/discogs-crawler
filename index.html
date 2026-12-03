@@ -17,7 +17,7 @@
 <label for="tok">Discogs個人用トークン</label>
 <input id="tok" type="password" autocomplete="off" placeholder="Settings → Developers で発行">
 <label for="lq">レーベル名</label>
-<div class="row"><input id="lq" placeholder="例: Ninja Tune　または　/^ninja/i"><button id="ls" style="flex:0 0 70px">検索</button></div>
+<div class="sugwrap"><div class="row"><input id="lq" placeholder="例: Ninja Tune　または　/^ninja/i" autocomplete="off"><button id="ls" style="flex:0 0 70px">検索</button></div><ul class="sug" id="lsug" role="listbox" hidden></ul></div>
 <label for="lsort">検索結果の並び</label>
 <select id="lsort"><option value="rel">検索結果順</option><option value="az">名前 A→Z</option><option value="za">名前 Z→A</option><option value="ida">ID 昇順</option><option value="idd">ID 降順</option></select>
 <ul id="found"></ul>
@@ -25,7 +25,7 @@
 <label for="lid">レーベルID</label>
 <input id="lid" inputmode="numeric" placeholder="検索結果をクリックすると入ります">
 <label for="aq">アーティスト名</label>
-<div class="row"><input id="aq" placeholder="例: Scott Brown　または　/^scott/i"><button id="as" style="flex:0 0 70px">検索</button></div>
+<div class="sugwrap"><div class="row"><input id="aq" placeholder="例: Scott Brown　または　/^scott/i" autocomplete="off"><button id="as" style="flex:0 0 70px">検索</button></div><ul class="sug" id="asug" role="listbox" hidden></ul></div>
 <label for="asort">検索結果の並び</label>
 <select id="asort"><option value="rel">検索結果順</option><option value="az">名前 A→Z</option><option value="za">名前 Z→A</option><option value="ida">ID 昇順</option><option value="idd">ID 降順</option></select>
 <ul id="afound"></ul>

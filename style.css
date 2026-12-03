@@ -57,3 +57,12 @@ button[aria-pressed=true]{background:var(--acc);color:var(--accink);border-color
 .ctl{display:flex;gap:8px;flex-wrap:wrap}
 .err{color:#c43b3b}
 #now a{text-decoration:underline}
+
+.sugwrap{position:relative}
+.sug{position:absolute;left:0;right:78px;top:100%;z-index:15;margin:2px 0 0;padding:0;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:4px;max-height:280px;overflow:auto;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+.sug[hidden]{display:none}
+.sug li{display:flex;gap:8px;align-items:baseline;padding:6px 8px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--line)}
+.sug li:last-child{border-bottom:0}
+.sug li.on,.sug li:hover{background:var(--bg)}
+.sug li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sug li small{color:var(--sub);white-space:nowrap}

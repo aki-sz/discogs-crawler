@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 $('tok').value=store.get('dc_token')||'';
-let halted=false,loaded=[],queue=[],cur=-1,player=null,ready=false,pend=null;
+let halted=false,loaded=[],queue=[],cur=-1,player=null,ready=false,pend=null,busy=false;
 
 async function api(path){
   const sep=path.includes('?')?'&':'?';
@@ -38,6 +38,13 @@ async function showTip(kind,x,cx,cy){
     if(tipFor===id){p.textContent=pr||'（説明文は登録されていません）';moveTip(lx,ly)}
   }catch(e){if(tipFor===id)p.textContent='説明を取得できませんでした。'}
 }
+function histGet(kind){try{return JSON.parse(store.get('dc_hist_'+kind)||'[]')}catch(e){return[]}}
+function histAdd(kind,x){const h=histGet(kind).filter(y=>y.id!==x.id);h.unshift({id:x.id,title:x.title});store.set('dc_hist_'+kind,JSON.stringify(h.slice(0,50)))}
+function pickItem(kind,x){
+  hideTip();histAdd(kind,x);
+  if(kind==='labels'){$('lid').value=x.id;$('lq').value=x.title;loadYears()}
+  else{$('aid').value=x.id;$('aq').value=cleanName(x.title);if(!$('lid').value.trim())loadYears()}
+}
 function renderResults(kind){
   const K=KIND[kind],ul=$(K.ul),k=$(K.sort).value,a=K.get().slice();
   const nm=(x,y)=>x.title.localeCompare(y.title,undefined,{sensitivity:'base'});
@@ -47,9 +54,7 @@ function renderResults(kind){
   a.forEach(x=>{
     const li=document.createElement('li');li.tabIndex=0;
     li.textContent=x.title+'（ID '+x.id+'）';
-    const pick=kind==='labels'
-      ?()=>{$('lid').value=x.id;hideTip();loadYears()}
-      :()=>{$('aid').value=x.id;$('aq').value=cleanName(x.title);hideTip();if(!$('lid').value.trim())loadYears()};
+    const pick=()=>pickItem(kind,x);
     li.onclick=pick;li.onkeydown=e=>{if(e.key==='Enter')pick()};
     li.onmouseenter=e=>showTip(kind,x,e.clientX,e.clientY);
     li.onmousemove=e=>moveTip(e.clientX,e.clientY);
@@ -117,6 +122,52 @@ $('asort').onchange=()=>renderResults('artists');
 $('lq').onkeydown=e=>{if(e.key==='Enter')$('ls').click()};
 $('aq').onkeydown=e=>{if(e.key==='Enter')$('as').click()};
 
+const sugCache=new Map(),sugSeq={labels:0,artists:0};
+function setupSuggest(kind,inputId,ulId){
+  const inp=$(inputId),ul=$(ulId);let items=[],idx=-1,timer=null;
+  const close=()=>{ul.hidden=true;items=[];idx=-1};
+  const draw=()=>{
+    ul.innerHTML='';
+    items.forEach((x,i)=>{
+      const li=document.createElement('li');li.setAttribute('role','option');if(i===idx)li.classList.add('on');
+      const a=document.createElement('span'),b=document.createElement('small');
+      a.textContent=x.title;b.textContent=(x.hist?'履歴　':'')+'ID '+x.id;
+      li.append(a,b);
+      li.onmousedown=e=>{e.preventDefault();choose(i)};
+      ul.appendChild(li);
+    });
+    ul.hidden=!items.length;
+  };
+  const choose=i=>{const x=items[i];if(!x)return;close();pickItem(kind,x)};
+  const update=async()=>{
+    const q=inp.value.trim();
+    if(q.length<2||/^\/.+\/[a-z]*$/i.test(q)){close();return}
+    const nq=norm(cleanName(q));
+    const h=histGet(kind).filter(x=>norm(cleanName(x.title)).includes(nq)).slice(0,4).map(x=>({...x,hist:true}));
+    items=h;idx=-1;draw();
+    const my=++sugSeq[kind],ck=kind+'|'+q.toLowerCase();
+    let res=sugCache.get(ck);
+    if(!res){
+      if(busy||!$('tok').value.trim())return;
+      try{res=(await api('/database/search?type='+KIND[kind].type+'&per_page=8&q='+encodeURIComponent(q))).results;sugCache.set(ck,res)}catch(e){return}
+    }
+    if(my!==sugSeq[kind]||document.activeElement!==inp)return;
+    const ids=new Set(h.map(x=>x.id));
+    items=h.concat(res.filter(x=>!ids.has(x.id)).slice(0,8));idx=-1;draw();
+  };
+  inp.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(update,500)});
+  inp.addEventListener('keydown',e=>{
+    if(ul.hidden)return;
+    if(e.key==='ArrowDown'){e.preventDefault();idx=(idx+1)%items.length;draw()}
+    else if(e.key==='ArrowUp'){e.preventDefault();idx=(idx-1+items.length)%items.length;draw()}
+    else if(e.key==='Enter'&&idx>=0){e.preventDefault();e.stopImmediatePropagation();choose(idx)}
+    else if(e.key==='Enter'||e.key==='Escape')close();
+  },true);
+  inp.addEventListener('blur',()=>setTimeout(close,150));
+}
+setupSuggest('labels','lq','lsug');
+setupSuggest('artists','aq','asug');
+
 function artistFilter(){
   const v=$('aq').value.trim();
   if(!v)return null;
@@ -165,6 +216,7 @@ $('go').onclick=async()=>{
   try{ok=catFilter();if(lid)af=artistFilter()}catch(e){status('正規表現が正しくありません：'+e.message,1);return}
   let y1=parseInt($('y1').value)||0,y2=parseInt($('y2').value)||9999;if(y1>y2)[y1,y2]=[y2,y1];
   const useYear=!!($('y1').value||$('y2').value);
+  busy=true;
   try{
     if(lid&&!af&&aid){const d=await api('/artists/'+aid);const nm=norm(cleanName(d.name));af=a=>norm(cleanName(a)).includes(nm);await sleep(1100)}
     let page=1,pages=1,all=[];
@@ -213,6 +265,7 @@ $('go').onclick=async()=>{
     }
     status((halted?'中断：':'完了：')+'全'+all.length+'件'+(lid?'':'（マスター '+nMaster+'件・単独リリース '+nSingle+'件）')+'中 '+loaded.length+'件が条件に一致、'+loaded.filter(x=>x.videos.length).length+'件にYouTube動画あり。');
   }catch(e){status(e.message,1)}
+  busy=false;
 };
 const norm=s=>(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 function flat(tl){const o=[];(tl||[]).forEach(t=>{if(t.sub_tracks&&t.sub_tracks.length)t.sub_tracks.forEach(x=>o.push(x));else if(t.type_!=='heading')o.push(t)});return o.filter(t=>t.title)}
