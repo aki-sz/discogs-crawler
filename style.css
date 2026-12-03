@@ -69,3 +69,8 @@ button[aria-pressed=true]{background:var(--acc);color:var(--accink);border-color
 .sug li small{color:var(--sub);white-space:nowrap}
 .sug li.msg{color:var(--sub);cursor:default;font-size:12.5px}
 .sug li.msg:hover{background:transparent}
+
+#q li.nv{color:#c00000}
+#q li.nv .mono{color:inherit}
+@media (prefers-color-scheme:dark){#q li.nv{color:#ff6b6b}}
+#q li.nv.cur{color:var(--accink)}

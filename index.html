@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Discogs Crawler – Discogsでの情報収集を効率化</title>
-<link rel="stylesheet" href="style.css?v=20261203u">
+<link rel="stylesheet" href="style.css?v=20261203v">
 </head>
 <body>
 <main>
@@ -56,7 +56,8 @@
 <button id="shufRel" aria-pressed="false">リリース毎にシャッフル</button><button id="shufTrk" aria-pressed="false">曲ごとにシャッフル</button><button id="ttlMode" title="トラック名：Discogsのトラックリスト上の曲名。対応付けできない動画は動画タイトルを表示します">タイトル表示：トラック名</button><button id="play" disabled title="ドラッグで並べ替えたあと、直前の並びに戻します">並びを元に戻す</button>
 </div>
 <div style="display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px">
-<label class="chk" style="margin:0"><input type="checkbox" id="dedup" checked> 重複を排除</label>
+<label class="chk" style="margin:0"><input type="checkbox" id="dedup" checked> 重複を除外</label>
+<label class="chk" style="margin:0"><input type="checkbox" id="nov" checked> 動画がない楽曲を除外</label>
 <label class="chk" style="margin:0"><input type="checkbox" id="exother"> 他のアーティストによるリミックスを除外</label>
 <label class="chk" style="margin:0"><input type="checkbox" id="exown"> アーティストによるリミックスを除外</label>
 </div>
@@ -86,6 +87,6 @@
 </div>
 </main>
 
-<script src="script.js?v=20261203u"></script>
+<script src="script.js?v=20261203v"></script>
 </body>
 </html>
