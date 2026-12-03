@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Discogs Crawler – Discogsでの情報収集を効率化</title>
-<link rel="stylesheet" href="style.css?v=20261203o">
+<link rel="stylesheet" href="style.css?v=20261203q">
 </head>
 <body>
 <main>
@@ -24,7 +24,9 @@
 <label class="chk"><input type="checkbox" id="sub"> サブレーベル・関連を含める</label>
 <label for="aq">アーティスト名</label>
 <div class="sugwrap"><input id="aq" placeholder="例: Scott Brown　または　/^scott/i" autocomplete="off"><ul class="sug" id="asug" role="listbox" hidden></ul></div>
-<label class="chk"><input type="checkbox" id="alias"> エイリアスを含める</label><label for="asort">候補の並び</label>
+<label class="chk"><input type="checkbox" id="alias"> エイリアスを含める</label>
+<label class="chk"><input type="checkbox" id="exother"> 他のアーティストによるリミックスを除外</label>
+<label class="chk"><input type="checkbox" id="exown"> アーティストによるリミックスを除外</label><label for="asort">候補の並び</label>
 <select id="asort"><option value="rel">検索結果順</option><option value="az">名前 A→Z</option><option value="za">名前 Z→A</option><option value="ida">ID 昇順</option><option value="idd">ID 降順</option></select>
 <div id="tip" hidden></div>
 <p class="hint">id: でID検索</p>
@@ -80,6 +82,6 @@
 </div>
 </main>
 
-<script src="script.js?v=20261203o"></script>
+<script src="script.js?v=20261203q"></script>
 </body>
 </html>

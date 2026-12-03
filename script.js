@@ -226,7 +226,7 @@ $('go').onclick=async()=>{
     let nameVars=[];
     if(aid&&(lid||$('alias').checked)){
       const d=await api('/artists/'+aid);
-      nameVars=d.namevariations||[];
+      nameVars=(d.namevariations||[]).filter(v=>norm(cleanName(v)).includes(' ')); // 1語だけの名前（Styles等）は他アーティスト名への誤一致のため使わない
       if($('alias').checked){
         const al=d.aliases||[];
         aliasNames=al.map(x=>x.name);al.forEach(x=>artistIds.push(String(x.id)));
@@ -255,7 +255,16 @@ $('go').onclick=async()=>{
     // アーティストを指定した場合は、EP／アルバムのうち、そのアーティストが参加している曲だけを残す
     const tn=(aid||aq)?artistFilter([...nameVars,...aliasNames]):null;
     const idsAll=new Set(artistIds.map(String));
-    const tf=(aid||aq)?(t=>(t.cr||[]).some(([i,n])=>(aid&&idsAll.has(String(i)))||(tn&&tn(n)))):null;
+    const mt=(i,n)=>(aid&&idsAll.has(String(i)))||(tn&&tn(n));
+    // 曲の判定: 'ok'=残す（リミックス除外の切り替えは取得後のリストで行う） / 'own'=本人によるリミックス / 'other'=他人によるリミックス / ''=無関係
+    const tf=(aid||aq)?(t=>{
+      const ow=t.ow.some(([i,n])=>mt(i,n));
+      let rm=t.rm.length>0,rmM=t.rm.some(([i,n])=>mt(i,n));
+      if(!rm){const m=(t.title||'').match(/\(([^()]*?)\s*(?:remix|rmx)[^()]*\)/i);if(m){rm=true;rmM=!!(tn&&m[1]&&tn(m[1]))}}
+      if(rmM)return 'own';
+      if(ow)return rm?'other':'ok';
+      return '';
+    }):null;
     const sub=$('sub').checked;
     const seenId=new Set(),hit=[],idMode=!!(lid&&aid);rejected=[];
     for(const r of all){
@@ -277,14 +286,14 @@ $('go').onclick=async()=>{
       done++;
       const needIds=idMode&&!r.nameHit;
       let rel=null;const key='dc_rel4_'+r.id,c=store.get(key);
-      if(c){rel=JSON.parse(c);if((!lid&&!rel.labels)||((needIds||tf||(lid&&!sub))&&(!rel.aids||!(rel.rv>=4))))rel=null}
+      if(c){rel=JSON.parse(c);if((!lid&&!rel.labels)||((needIds||tf||(lid&&!sub))&&(!rel.aids||!(rel.rv>=5))))rel=null}
       if(!rel){
         const d=await api('/releases/'+r.id);
         rel={id:r.id,catno:r.catno,year:r.year,title:d.title,
           artist:(d.artists||[]).map(a=>a.name.replace(/\s\(\d+\)$/,'')).join(', '),
           labels:(d.labels||[]).map(l=>({id:l.id,name:l.name,catno:l.catno})),
-          aids:(d.artists||[]).map(a=>a.id),rids:remixIds(d),rv:4,
-          vs:(d.videos||[]).map(v=>({uri:v.uri,title:v.title,duration:v.duration})),tl:flat(d.tracklist).map(t=>({title:t.title,position:t.position,duration:t.duration,cr:trackCredits(t,d)}))};
+          aids:(d.artists||[]).map(a=>a.id),rids:remixIds(d),rv:5,
+          vs:(d.videos||[]).map(v=>({uri:v.uri,title:v.title,duration:v.duration})),tl:flat(d.tracklist).map(t=>({title:t.title,position:t.position,duration:t.duration,...trackCredits(t,d)}))};
         store.set(key,JSON.stringify(rel));
         await sleep(1100);
       }
@@ -309,8 +318,9 @@ $('go').onclick=async()=>{
       }
       if(r.year)rel.year=r.year;
       rel.videos=orderVideos(rel.vs,rel.tl);
-      if(tf&&(rel.tl||[]).length&&(rel.tl||[]).every(t=>t.cr)){
-        const keep=(rel.tl||[]).map(tf),kn=keep.filter(Boolean).length;
+      if(tf&&(rel.tl||[]).length&&(rel.tl||[]).every(t=>t.ow)){
+        const st=(rel.tl||[]).map(tf),keep=st.map(x=>!!x),kn=keep.filter(Boolean).length;
+        const nOwn=st.filter(x=>x==='own').length,nOth=st.filter(x=>x==='other').length;
         if(!kn){
           rejected.push({id:r.id,catno:r.catno||'',artist:r.artist||'',title:rel.title||'',year:r.year,why:'指定アーティストが参加している曲がない（曲ごとのクレジットで確認）'});
           prog();continue;
@@ -320,6 +330,9 @@ $('go').onclick=async()=>{
           rel.videos=rel.videos.filter(v=>v.ti<1e6&&keep[v.ti]);
           rel.trackNote=kn+'/'+keep.length+'曲が該当、動画 '+rel.videos.length+'/'+before+'本を採用';
         }
+        // リミックスの種別を動画に付ける（取得後のチェックボックスで非表示にできる）
+        rel.videos.forEach(v=>{const x=st[v.ti];v.rk=(x==='own'||x==='other')?x:''});
+        rel.trackNote=(rel.trackNote||'')+(nOwn||nOth?'（本人によるリミックス '+nOwn+'曲／他人によるリミックス '+nOth+'曲）':'');
       }
       loaded.push(rel);n++;addToQueue(rel);
       prog();
@@ -347,9 +360,8 @@ function trackCredits(t,d){
   const own=(t.artists&&t.artists.length)?t.artists:(t._p&&t._p.artists&&t._p.artists.length)?t._p.artists:(d.artists||[]);
   const ex=[...(t.extraartists||[]),...((t._p&&t._p.extraartists)||[])].filter(a=>RMX.test(a.role||''));
   const rx=(d.extraartists||[]).filter(a=>RMX.test(a.role||'')&&posIn(a.tracks,t.position));
-  const seen=new Set(),o=[];
-  [...own,...ex,...rx].forEach(a=>{const k=a.id+'|'+a.name;if(!seen.has(k)){seen.add(k);o.push([a.id,cleanName(a.name)])}});
-  return o;
+  const pack=l=>{const seen=new Set(),o=[];l.forEach(a=>{const k=a.id+'|'+a.name;if(!seen.has(k)){seen.add(k);o.push([a.id,cleanName(a.name)])}});return o};
+  return{ow:pack(own),rm:pack([...ex,...rx])};
 }
 function flat(tl){const o=[];(tl||[]).forEach(t=>{if(t.sub_tracks&&t.sub_tracks.length)t.sub_tracks.forEach(x=>o.push(Object.assign({},x,{_p:t})));else if(t.type_!=='heading')o.push(t)});return o.filter(t=>t.title)}
 const VAR=/\b(remix|rmx|live|edit|dub|instrumental|acoustic|cover|reprise|demo|version|vip|rework|bootleg)\b|リミックス|ライブ|インスト/i;
@@ -432,7 +444,7 @@ document.querySelectorAll('#qhead [data-k]').forEach(b=>b.onclick=()=>{
 });
 $('shufRel').onclick=()=>{shuf='rel';sortKey=null;paintHead();if(queue.length)resort()};
 $('shufTrk').onclick=()=>{shuf='trk';sortKey=null;paintHead();if(queue.length)resort()};
-$('dedup').onchange=()=>{if(queue.length)resort()};
+$('dedup').onchange=$('exown').onchange=$('exother').onchange=()=>{if(queue.length)resort()};
 paintHead();
 function fillYears(sel,lo,hi){
   sel.innerHTML='<option value="">指定なし</option>';
@@ -475,12 +487,14 @@ function songKey(v){
   }
   return norm(t.replace(ANYBR,''))||norm(t.replace(KEYVAR,''));
 }
-let wFor=null,wLen=-1,wRes=null;
+let wFor=null,wLen=-1,wRes=null,wFlag='';
+const rmxHide=v=>(v.rk==='own'&&$('exown').checked)||(v.rk==='other'&&$('exother').checked);
 function winners(){
-  if(wFor===loaded&&wLen===loaded.length)return wRes;
+  const fl=($('exown').checked?'1':'0')+($('exother').checked?'1':'0');
+  if(wFor===loaded&&wLen===loaded.length&&wFlag===fl)return wRes;
   const best=new Map(),all=[],seen=new Set(),info=new Map();let dupYt=0;
-  const rels=loaded.filter(r=>r.videos.length).sort((a,b)=>cmpCat(a.catno,b.catno)||(a.year||9999)-(b.year||9999)||a.id-b.id);
-  rels.forEach(r=>{const hasM=r.videos.some(v=>v.ti<1e6);r.videos.forEach(v=>{
+  const rels=loaded.filter(r=>r.videos.some(v=>!rmxHide(v))).sort((a,b)=>cmpCat(a.catno,b.catno)||(a.year||9999)-(b.year||9999)||a.id-b.id);
+  rels.forEach(r=>{const rv=r.videos.filter(v=>!rmxHide(v)),hasM=rv.some(v=>v.ti<1e6);rv.forEach(v=>{
     if(hasM&&v.ti>=1e6){all.push({id:r.id+':'+v.yt,key:'',drop:true});info.set(r.id+':'+v.yt,{key:'',why:'非表示：トラックに対応付けできず'});return}
     if(seen.has(v.yt)){dupYt++;info.set(r.id+':'+v.yt,{key:'',why:'非表示：同じYouTube動画が既にある'});return}
     seen.add(v.yt);
@@ -492,11 +506,11 @@ function winners(){
   })});
   const W=new Set();
   all.forEach(x=>{if(x.drop)return;const w=!x.key||best.get(x.key).id===x.id;if(w){W.add(x.id);info.set(x.id,{key:x.key,why:'表示'})}else info.set(x.id,{key:x.key,why:'非表示：同じ曲の別動画が優先（'+best.get(x.key).id+'）'})});
-  wRes={W,info,removed:all.length-W.size+dupYt};wFor=loaded;wLen=loaded.length;
+  wRes={W,info,removed:all.length-W.size+dupYt};wFor=loaded;wLen=loaded.length;wFlag=fl;
   return wRes;
 }
 function vids(r){
-  let vs=r.videos;
+  let vs=r.videos.filter(v=>!rmxHide(v));
   if($('dedup').checked){
     const W=winners().W,u=new Set();
     vs=vs.filter(v=>W.has(r.id+':'+v.yt)&&!u.has(v.yt)&&u.add(v.yt));
@@ -537,11 +551,11 @@ function diagnose(){
     if(r.labels&&r.labels.length)o.push('  このリリースのレーベル／カタログ番号: '+r.labels.map(l=>l.name+' '+l.catno).join(' ／ '));
     if(r.trackNote)o.push('  曲ごとの絞り込み: '+r.trackNote);
     o.push('  トラックリスト（位置 | 曲名 | 時間 | クレジット）:');
-    (r.tl||[]).forEach(t=>o.push('    '+(t.position||'-')+' | '+t.title+' | '+(t.duration||'-')+(t.cr?' | '+t.cr.map(c=>c[1]+'('+c[0]+')').join(', '):'')));
+    (r.tl||[]).forEach(t=>o.push('    '+(t.position||'-')+' | '+t.title+' | '+(t.duration||'-')+(t.ow?' | 本人・原曲: '+t.ow.map(c=>c[1]+'('+c[0]+')').join(', ')+(t.rm.length?' | リミックス: '+t.rm.map(c=>c[1]+'('+c[0]+')').join(', '):''):'')));
     o.push('  動画（Discogs上の登録）:');
     (r.vs||[]).forEach(v=>o.push('    '+v.title+' | '+(v.duration||'-')+'秒'));
     o.push('  判定結果（動画 | 対応トラック | 点 | 曲キー | 結果）:');
-    r.videos.forEach(v=>{const i=W.info.get(r.id+':'+v.yt)||{};o.push('    '+v.title+' | '+(v.pos||'-')+' '+(v.tt||'(なし)')+' | '+(v.sc||0).toFixed(2)+' | '+(i.key||'-')+' | '+(i.why||'-'))});
+    r.videos.forEach(v=>{const i=W.info.get(r.id+':'+v.yt)||{};o.push('    '+v.title+' | '+(v.pos||'-')+' '+(v.tt||'(なし)')+' | '+(v.sc||0).toFixed(2)+' | '+(i.key||'-')+' | '+(rmxHide(v)?'非表示：リミックス除外（'+(v.rk==='own'?'本人':'他人')+'によるリミックス）':(i.why||'-')))});
     o.push('');
   });
   const rj=rejected.filter(r=>!c||[r.id,r.catno,r.artist,r.title].join(' ').toLowerCase().includes(c));
