@@ -165,7 +165,10 @@ setupSuggest('artists','aq','asug');
 
 function artistFilter(extra=[]){
   if(chosen.artists){
-    const names=[chosen.artists.title,...extra].map(x=>norm(cleanName(x))).filter(Boolean);
+    const STOP=new Set(['vs','v','x','and','feat','ft','featuring','with','presents','pres','meets','the','a','el','de','der','die','und','et','n']);
+    // 名前バリエーションの「VS」「V&S」などは、他アーティストの表記中の連結語（Re-Con vs Al Storm）と誤一致するため除外する
+    const ok=(n,main)=>main?!!n:(n.length>=3&&n.split(' ').some(w=>!STOP.has(w)&&w.length>=2));
+    const names=[chosen.artists.title,...extra].map((x,i)=>[norm(cleanName(x)),i===0]).filter(([n,m])=>ok(n,m)).map(([n])=>n);
     return a=>{const t=' '+norm(cleanName(a))+' ';return names.some(n=>t.includes(' '+n+' '))};
   }
   const v=$('aq').value.trim();
