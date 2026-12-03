@@ -126,7 +126,7 @@ const sugCache=new Map(),sugSeq={labels:0,artists:0};
 function setupSuggest(kind,inputId,ulId){
   const inp=$(inputId),ul=$(ulId);let items=[],idx=-1,timer=null;
   const close=()=>{ul.hidden=true;items=[];idx=-1};
-  const draw=()=>{
+  const draw=msg=>{
     ul.innerHTML='';
     items.forEach((x,i)=>{
       const li=document.createElement('li');li.setAttribute('role','option');if(i===idx)li.classList.add('on');
@@ -136,7 +136,8 @@ function setupSuggest(kind,inputId,ulId){
       li.onmousedown=e=>{e.preventDefault();choose(i)};
       ul.appendChild(li);
     });
-    ul.hidden=!items.length;
+    if(msg){const m=document.createElement('li');m.className='msg';m.textContent=msg;m.onmousedown=e=>e.preventDefault();ul.appendChild(m)}
+    ul.hidden=!(items.length||msg);
   };
   const choose=i=>{const x=items[i];if(!x)return;close();pickItem(kind,x)};
   const update=async()=>{
@@ -144,16 +145,20 @@ function setupSuggest(kind,inputId,ulId){
     if(q.length<2||/^\/.+\/[a-z]*$/i.test(q)){close();return}
     const nq=norm(cleanName(q));
     const h=histGet(kind).filter(x=>norm(cleanName(x.title)).includes(nq)).slice(0,4).map(x=>({...x,hist:true}));
-    items=h;idx=-1;draw();
     const my=++sugSeq[kind],ck=kind+'|'+q.toLowerCase();
+    items=h;idx=-1;
     let res=sugCache.get(ck);
     if(!res){
-      if(busy||!$('tok').value.trim())return;
-      try{res=(await api('/database/search?type='+KIND[kind].type+'&per_page=8&q='+encodeURIComponent(q))).results;sugCache.set(ck,res)}catch(e){return}
+      if(busy){draw('リリースを取得中のため、候補は履歴のみ表示しています');return}
+      if(!$('tok').value.trim()){draw('Discogs個人用トークンを入力すると、候補を表示します');return}
+      draw('候補を検索中…');
+      try{res=(await api('/database/search?type='+KIND[kind].type+'&per_page=8&q='+encodeURIComponent(q))).results;sugCache.set(ck,res)}
+      catch(e){if(my===sugSeq[kind]&&document.activeElement===inp)draw('候補を取得できませんでした：'+e.message);return}
     }
     if(my!==sugSeq[kind]||document.activeElement!==inp)return;
     const ids=new Set(h.map(x=>x.id));
-    items=h.concat(res.filter(x=>!ids.has(x.id)).slice(0,8));idx=-1;draw();
+    items=h.concat(res.filter(x=>!ids.has(x.id)).slice(0,8));idx=-1;
+    draw(items.length?'':'候補が見つかりません');
   };
   inp.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(update,500)});
   inp.addEventListener('keydown',e=>{

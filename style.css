@@ -66,3 +66,5 @@ button[aria-pressed=true]{background:var(--acc);color:var(--accink);border-color
 .sug li.on,.sug li:hover{background:var(--bg)}
 .sug li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sug li small{color:var(--sub);white-space:nowrap}
+.sug li.msg{color:var(--sub);cursor:default;font-size:12.5px}
+.sug li.msg:hover{background:transparent}
