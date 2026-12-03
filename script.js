@@ -175,7 +175,11 @@ $('go').onclick=async()=>{
       status('リリース一覧を取得中… '+all.length+'件（'+page+'/'+pages+'ページ）');
       page++;if(page<=pages)await sleep(1100);
     }
-    if(!lid)all=all.filter(r=>r.type==='release'&&(!r.role||r.role==='Main'));
+    let nMaster=0,nSingle=0;
+    if(!lid){
+      all=all.filter(r=>(r.type==='release'||(r.type==='master'&&r.main_release))&&(!r.role||r.role==='Main'))
+        .map(r=>{if(r.type==='master'){nMaster++;return{...r,id:r.main_release,masterId:r.id}}nSingle++;return r});
+    }
     const seenId=new Set();
     const hit=all.filter(r=>(!lid||ok((r.catno||'').trim()))&&(!af||af(r.artist))&&(!useYear||(r.year&&r.year>=y1&&r.year<=y2))).filter(r=>!seenId.has(r.id)&&seenId.add(r.id));
     hit.sort(SORTS[$('fsort').value]||SORTS.ord);
@@ -207,7 +211,7 @@ $('go').onclick=async()=>{
       $('pb').style.width=(100*done/hit.length)+'%';
       status('詳細取得 '+done+'/'+hit.length+'件／条件に合う '+loaded.length+'件／動画あり '+loaded.filter(x=>x.videos.length).length+'件');
     }
-    status((halted?'中断：':'完了：')+'全'+all.length+'件中 '+loaded.length+'件が条件に一致、'+loaded.filter(x=>x.videos.length).length+'件にYouTube動画あり。');
+    status((halted?'中断：':'完了：')+'全'+all.length+'件'+(lid?'':'（マスター '+nMaster+'件・単独リリース '+nSingle+'件）')+'中 '+loaded.length+'件が条件に一致、'+loaded.filter(x=>x.videos.length).length+'件にYouTube動画あり。');
   }catch(e){status(e.message,1)}
 };
 const norm=s=>(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
