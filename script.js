@@ -256,6 +256,7 @@ $('go').onclick=async()=>{
     const tn=(aid||aq)?artistFilter([...nameVars,...aliasNames]):null;
     const idsAll=new Set(artistIds.map(String));
     const tf=(aid||aq)?(t=>(t.cr||[]).some(([i,n])=>(aid&&idsAll.has(String(i)))||(tn&&tn(n)))):null;
+    const sub=$('sub').checked;
     const seenId=new Set(),hit=[],idMode=!!(lid&&aid);rejected=[];
     for(const r of all){
       let why='';
@@ -276,16 +277,20 @@ $('go').onclick=async()=>{
       done++;
       const needIds=idMode&&!r.nameHit;
       let rel=null;const key='dc_rel4_'+r.id,c=store.get(key);
-      if(c){rel=JSON.parse(c);if((!lid&&!rel.labels)||((needIds||tf)&&(!rel.aids||!(rel.rv>=3))))rel=null}
+      if(c){rel=JSON.parse(c);if((!lid&&!rel.labels)||((needIds||tf||(lid&&!sub))&&(!rel.aids||!(rel.rv>=4))))rel=null}
       if(!rel){
         const d=await api('/releases/'+r.id);
         rel={id:r.id,catno:r.catno,year:r.year,title:d.title,
           artist:(d.artists||[]).map(a=>a.name.replace(/\s\(\d+\)$/,'')).join(', '),
-          labels:(d.labels||[]).map(l=>({name:l.name,catno:l.catno})),
-          aids:(d.artists||[]).map(a=>a.id),rids:remixIds(d),rv:3,
+          labels:(d.labels||[]).map(l=>({id:l.id,name:l.name,catno:l.catno})),
+          aids:(d.artists||[]).map(a=>a.id),rids:remixIds(d),rv:4,
           vs:(d.videos||[]).map(v=>({uri:v.uri,title:v.title,duration:v.duration})),tl:flat(d.tracklist).map(t=>({title:t.title,position:t.position,duration:t.duration,cr:trackCredits(t,d)}))};
         store.set(key,JSON.stringify(rel));
         await sleep(1100);
+      }
+      if(lid&&!sub&&!(rel.labels||[]).some(l=>String(l.id)===String(lid))){
+        rejected.push({id:r.id,catno:r.catno||'',artist:r.artist||'',title:rel.title||'',year:r.year,why:'リリースのレーベル欄に選んだレーベルがない（サブレーベル等。「サブレーベル・関連を含める」で対象にできます）: '+(rel.labels||[]).map(l=>l.name).join(' / ')});
+        prog();continue;
       }
       if(needIds){
         const idset=new Set(artistIds.map(String));

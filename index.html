@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Discogs Crawler – Discogsでの情報収集を効率化</title>
-<link rel="stylesheet" href="style.css?v=20261203n">
+<link rel="stylesheet" href="style.css?v=20261203o">
 </head>
 <body>
 <main>
@@ -21,6 +21,7 @@
 <div class="sugwrap"><input id="lq" placeholder="例: Evolution Records　または　/^evolution/i" autocomplete="off"><ul class="sug" id="lsug" role="listbox" hidden></ul></div>
 <label for="lsort">候補の並び</label>
 <select id="lsort"><option value="rel">検索結果順</option><option value="az">名前 A→Z</option><option value="za">名前 Z→A</option><option value="ida">ID 昇順</option><option value="idd">ID 降順</option></select>
+<label class="chk"><input type="checkbox" id="sub"> サブレーベル・関連を含める</label>
 <label for="aq">アーティスト名</label>
 <div class="sugwrap"><input id="aq" placeholder="例: Scott Brown　または　/^scott/i" autocomplete="off"><ul class="sug" id="asug" role="listbox" hidden></ul></div>
 <label class="chk"><input type="checkbox" id="alias"> エイリアスを含める</label><label for="asort">候補の並び</label>
@@ -79,6 +80,6 @@
 </div>
 </main>
 
-<script src="script.js?v=20261203n"></script>
+<script src="script.js?v=20261203o"></script>
 </body>
 </html>
