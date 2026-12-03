@@ -163,8 +163,11 @@ function setupSuggest(kind,inputId,ulId){
 setupSuggest('labels','lq','lsug');
 setupSuggest('artists','aq','asug');
 
-function artistFilter(){
-  if(chosen.artists){const n=norm(cleanName(chosen.artists.title));return a=>norm(cleanName(a)).includes(n)}
+function artistFilter(extra=[]){
+  if(chosen.artists){
+    const names=[chosen.artists.title,...extra].map(x=>norm(cleanName(x))).filter(Boolean);
+    return a=>{const t=' '+norm(cleanName(a))+' ';return names.some(n=>t.includes(' '+n+' '))};
+  }
   const v=$('aq').value.trim();
   if(!v)return null;
   const m=v.match(/^\/(.+)\/([a-z]*)$/i);
@@ -205,23 +208,35 @@ $('go').onclick=async()=>{
   store.set('dc_token',$('tok').value.trim());
   const lid=getId('labels'),aid=getId('artists'),lt=$('lq').value.trim(),aq=$('aq').value.trim();
   if(lt&&!lid){status('レーベルは、候補の一覧から選んでください。',1);return}
+  if($('alias').checked&&aq&&!aid){status('「エイリアスを含める」は、アーティストを候補の一覧から選んだときに使えます。',1);return}
   if(!lid&&!aid){status(aq?'アーティストは、候補の一覧から選んでください（レーベルと併用する場合は、名前や正規表現を入力するだけでも絞り込めます）。':'レーベルまたはアーティストを指定してください。',1);return}
   halted=false;loaded=[];excluded.clear();
   queue=[];cur=-1;pend=null;sel.clear();anchor=-1;renderQ();if(ready)player.stopVideo();
   $('now').innerHTML='<span class="hint">取得したリリースは再生リストに追加されます。最初の1曲はプレイヤーに読み込まれます（再生ボタンで開始）。他の曲はダブルクリックで再生します。</span>';
   let ok,af=null;
-  try{ok=catFilter();if(lid)af=artistFilter()}catch(e){status('正規表現が正しくありません：'+e.message,1);return}
+  try{ok=catFilter();if(lid)artistFilter()}catch(e){status('正規表現が正しくありません：'+e.message,1);return}
   let y1=parseInt($('y1').value)||0,y2=parseInt($('y2').value)||9999;if(y1>y2)[y1,y2]=[y2,y1];
   const useYear=!!($('y1').value||$('y2').value);
   busy=true;
   try{
-    let page=1,pages=1,all=[];
-    const base=lid?'/labels/'+lid+'/releases':'/artists/'+aid+'/releases';
-    while(page<=pages&&!halted){
-      const d=await api(base+'?per_page=100&page='+page);
-      pages=d.pagination.pages;all.push(...d.releases);
-      status('リリース一覧を取得中… '+all.length+'件（'+page+'/'+pages+'ページ）');
-      page++;if(page<=pages)await sleep(1100);
+    let all=[],aliasNames=[];const artistIds=[aid];
+    if(aid&&$('alias').checked){
+      const d=await api('/artists/'+aid),al=d.aliases||[];
+      aliasNames=al.map(x=>x.name);al.forEach(x=>artistIds.push(String(x.id)));
+      status('エイリアス '+al.length+'件を含めます'+(al.length?'：'+al.map(x=>cleanName(x.name)).slice(0,6).join('、')+(al.length>6?' ほか':''):'（登録がありません）'));
+      await sleep(1100);
+    }
+    if(lid)af=artistFilter(aliasNames);
+    const bases=lid?['/labels/'+lid+'/releases']:artistIds.map(i=>'/artists/'+i+'/releases');
+    for(let bi=0;bi<bases.length&&!halted;bi++){
+      let page=1,pages=1;
+      while(page<=pages&&!halted){
+        const d=await api(bases[bi]+'?per_page='+100+'&page='+page);
+        pages=d.pagination.pages;all.push(...d.releases);
+        status('リリース一覧を取得中… '+all.length+'件（'+page+'/'+pages+'ページ'+(bases.length>1?'、'+(bi+1)+'/'+bases.length+'名義目':'')+'）');
+        page++;if(page<=pages)await sleep(1100);
+      }
+      if(bi<bases.length-1)await sleep(1100);
     }
     let nMaster=0,nSingle=0;
     if(!lid){
