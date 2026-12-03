@@ -106,7 +106,9 @@ function setupSuggest(kind,inputId,ulId){
     const q=inp.value.trim();
     if(chosen[kind]&&inp.value===chosen[kind].text){close();return}
     if(q.length<2){raw=[];items=[];msg='';close();return}
-    const my=++sugSeq[kind],ck=kind+'|'+q.toLowerCase();
+    const mi=q.match(/^id\s*[:：]\s*(\d+)$/i);
+    if(!mi&&/^id\s*[:：]/i.test(q)){raw=[];items=[];msg='「id:」に続けて数字を入力してください（例: id:6123）';draw();return}
+    const my=++sugSeq[kind],ck=kind+'|'+q.toLowerCase().replace(/\s+/g,'');
     let res=sugCache.get(ck);
     if(!res){
       if(busy){raw=[];items=[];msg='リリースを取得中のため、候補は表示できません';draw();return}
@@ -114,7 +116,11 @@ function setupSuggest(kind,inputId,ulId){
       msg='候補を検索中…';draw();
       try{
         const m=q.match(/^\/(.+)\/([a-z]*)$/i);
-        if(m){
+        if(mi){
+          const d=await api(K.path+mi[1]),im=d.images||[];
+          res=[{id:d.id,title:d.name,cover_image:im.length?(im[0].uri||im[0].uri150||''):'',thumb:im.length?(im[0].uri150||''):''}];
+          let pr=cleanProfile(d.profile);if(pr.length>500)pr=pr.slice(0,500)+'…';profCache.set(kind+d.id,pr);
+        }else if(m){
           let re;
           try{re=new RegExp(m[1],m[2].replace(/[gy]/g,''))}catch(e){raw=[];items=[];msg='正規表現が正しくありません：'+e.message;draw();return}
           const kws=[...new Set(regexKeywords(m[1]))].slice(0,4);
@@ -128,7 +134,7 @@ function setupSuggest(kind,inputId,ulId){
         }else res=await searchEntities(kind,q,1);
         sugCache.set(ck,res);
       }catch(e){
-        if(my===sugSeq[kind]&&document.activeElement===inp){raw=[];items=[];msg='候補を取得できませんでした：'+e.message;draw()}
+        if(my===sugSeq[kind]&&document.activeElement===inp){raw=[];items=[];msg=mi&&/404/.test(e.message)?'ID '+mi[1]+' の'+K.noun+'は見つかりません':'候補を取得できませんでした：'+e.message;draw()}
         return;
       }
     }
