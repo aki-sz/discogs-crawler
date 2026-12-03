@@ -223,8 +223,8 @@ $('go').onclick=async()=>{
   busy=true;
   try{
     let all=[],aliasNames=[];const artistIds=[aid];
-    let nameVars=[];
-    if(aid&&(lid||$('alias').checked)){
+    let nameVars=[],grpNames=[];
+    if(aid&&(lid||$('alias').checked||$('grp').checked)){
       const d=await api('/artists/'+aid);
       nameVars=(d.namevariations||[]).filter(v=>norm(cleanName(v)).includes(' ')); // 1語だけの名前（Styles等）は他アーティスト名への誤一致のため使わない
       if($('alias').checked){
@@ -232,10 +232,16 @@ $('go').onclick=async()=>{
         aliasNames=al.map(x=>x.name);al.forEach(x=>artistIds.push(String(x.id)));
         status('エイリアス '+al.length+'件を含めます'+(al.length?'：'+al.map(x=>cleanName(x.name)).slice(0,6).join('、')+(al.length>6?' ほか':''):'（登録がありません）'));
       }
+      if($('grp').checked){
+        const gr=d.groups||[];
+        gr.forEach(x=>{aliasNames.push(x.name);artistIds.push(String(x.id))});
+        status('グループ '+gr.length+'件の楽曲を含めます'+(gr.length?'：'+gr.map(x=>cleanName(x.name)).slice(0,6).join('、')+(gr.length>6?' ほか':''):'（登録がありません）'));
+        grpNames=gr.map(x=>cleanName(x.name)+'('+x.id+')');
+      }
       await sleep(1100);
     }
     if(lid)af=artistFilter([...nameVars,...aliasNames]);
-    lastInfo=lid?('レーベルID '+lid+(chosen.artists?' ／ アーティスト照合に使った名前: '+[chosen.artists.title,...nameVars,...aliasNames].join(' , '):(aq?' ／ アーティスト照合（入力文字）: '+aq:''))):('アーティストID '+artistIds.join(', ')+'のリリース一覧から取得');
+    lastInfo=(grpNames.length?'グループ: '+grpNames.join(', ')+' ／ ':'')+(lid?('レーベルID '+lid+(chosen.artists?' ／ アーティスト照合に使った名前: '+[chosen.artists.title,...nameVars,...aliasNames].join(' , '):(aq?' ／ アーティスト照合（入力文字）: '+aq:''))):('アーティストID '+artistIds.join(', ')+'のリリース一覧から取得'));
     const bases=lid?['/labels/'+lid+'/releases']:artistIds.map(i=>'/artists/'+i+'/releases');
     let subNames=[];const okLabel=new Set([String(lid)]);
     if(lid&&$('sub').checked){
