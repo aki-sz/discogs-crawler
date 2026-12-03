@@ -5,17 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Discogs Crawler – Discogsでの情報収集を効率化</title>
-<link rel="stylesheet" href="style.css?v=20261203k">
+<link rel="stylesheet" href="style.css?v=20261203l">
 </head>
 <body>
 <main>
+<header>
 <h1>Discogs Crawler<small>Discogsでの情報収集を効率化</small></h1>
+<div class="tokbox"><label for="tok">Discogs個人用トークン</label><input id="tok" type="password" autocomplete="off" placeholder="Settings → Developers で発行"></div>
+</header>
 
 <div>
 <section>
 <h2>レーベル・アーティストと絞り込み</h2>
-<label for="tok">Discogs個人用トークン</label>
-<input id="tok" type="password" autocomplete="off" placeholder="Settings → Developers で発行">
 <label for="lq">レーベル名</label>
 <div class="sugwrap"><input id="lq" placeholder="例: Ninja Tune　または　/^ninja/i" autocomplete="off"><ul class="sug" id="lsug" role="listbox" hidden></ul></div>
 <label for="lsort">候補の並び</label>
@@ -78,6 +79,6 @@
 </div>
 </main>
 
-<script src="script.js?v=20261203k"></script>
+<script src="script.js?v=20261203l"></script>
 </body>
 </html>
