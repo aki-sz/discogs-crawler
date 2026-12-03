@@ -237,12 +237,29 @@ $('go').onclick=async()=>{
     if(lid)af=artistFilter([...nameVars,...aliasNames]);
     lastInfo=lid?('レーベルID '+lid+(chosen.artists?' ／ アーティスト照合に使った名前: '+[chosen.artists.title,...nameVars,...aliasNames].join(' , '):(aq?' ／ アーティスト照合（入力文字）: '+aq:''))):('アーティストID '+artistIds.join(', ')+'のリリース一覧から取得');
     const bases=lid?['/labels/'+lid+'/releases']:artistIds.map(i=>'/artists/'+i+'/releases');
+    let subNames=[];const okLabel=new Set([String(lid)]);
+    if(lid&&$('sub').checked){
+      // サブレーベル（その下のサブレーベルも）を順にたどり、それぞれのリリース一覧も対象にする
+      const seenL=new Set([String(lid)]),qL=[String(lid)];
+      while(qL.length&&!halted&&seenL.size<40){
+        const cid=qL.shift();
+        status('サブレーベルを確認中… '+(seenL.size-1)+'件見つかりました');
+        const d=await api('/labels/'+cid);await sleep(1100);
+        for(const x of (d.sublabels||[])){
+          const id=String(x.id);
+          if(seenL.has(id))continue;
+          seenL.add(id);okLabel.add(id);qL.push(id);bases.push('/labels/'+id+'/releases');subNames.push(cleanName(x.name)+'('+id+')');
+        }
+      }
+      status('サブレーベル '+subNames.length+'件を含めます'+(subNames.length?'：'+subNames.slice(0,6).join('、')+(subNames.length>6?' ほか':''):'（登録がありません）'));
+      lastInfo+=' ／ サブレーベル: '+(subNames.join(', ')||'なし');
+    }
     for(let bi=0;bi<bases.length&&!halted;bi++){
       let page=1,pages=1;
       while(page<=pages&&!halted){
         const d=await api(bases[bi]+'?per_page='+100+'&page='+page);
         pages=d.pagination.pages;all.push(...d.releases);
-        status('リリース一覧を取得中… '+all.length+'件（'+page+'/'+pages+'ページ'+(bases.length>1?'、'+(bi+1)+'/'+bases.length+'名義目':'')+'）');
+        status('リリース一覧を取得中… '+all.length+'件（'+page+'/'+pages+'ページ'+(bases.length>1?'、'+(bi+1)+'/'+bases.length+(lid?'レーベル目':'名義目'):'')+'）');
         page++;if(page<=pages)await sleep(1100);
       }
       if(bi<bases.length-1)await sleep(1100);
@@ -286,7 +303,7 @@ $('go').onclick=async()=>{
       done++;
       const needIds=idMode&&!r.nameHit;
       let rel=null;const key='dc_rel4_'+r.id,c=store.get(key);
-      if(c){rel=JSON.parse(c);if((!lid&&!rel.labels)||((needIds||tf||(lid&&!sub))&&(!rel.aids||!(rel.rv>=5))))rel=null}
+      if(c){rel=JSON.parse(c);if((!lid&&!rel.labels)||((needIds||tf||lid)&&(!rel.aids||!(rel.rv>=5))))rel=null}
       if(!rel){
         const d=await api('/releases/'+r.id);
         rel={id:r.id,catno:r.catno,year:r.year,title:d.title,
@@ -297,8 +314,8 @@ $('go').onclick=async()=>{
         store.set(key,JSON.stringify(rel));
         await sleep(1100);
       }
-      if(lid&&!sub&&!(rel.labels||[]).some(l=>String(l.id)===String(lid))){
-        rejected.push({id:r.id,catno:r.catno||'',artist:r.artist||'',title:rel.title||'',year:r.year,why:'リリースのレーベル欄に選んだレーベルがない（サブレーベル等。「サブレーベル・関連を含める」で対象にできます）: '+(rel.labels||[]).map(l=>l.name).join(' / ')});
+      if(lid&&!(rel.labels||[]).some(l=>okLabel.has(String(l.id)))){
+        rejected.push({id:r.id,catno:r.catno||'',artist:r.artist||'',title:rel.title||'',year:r.year,why:'リリースのレーベル欄に選んだレーベルがない（サブレーベル等。「サブレーベルを含める」で対象にできます）: '+(rel.labels||[]).map(l=>l.name).join(' / ')});
         prog();continue;
       }
       if(needIds){
