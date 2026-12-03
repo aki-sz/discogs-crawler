@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Discogs Crawler – Discogsでの情報収集を効率化</title>
-<link rel="stylesheet" href="style.css?v=20261203g">
+<link rel="stylesheet" href="style.css?v=20261203h">
 </head>
 <body>
 <main>
@@ -25,7 +25,7 @@
 <label class="chk"><input type="checkbox" id="alias"> エイリアスを含める</label><label for="asort">候補の並び</label>
 <select id="asort"><option value="rel">検索結果順</option><option value="az">名前 A→Z</option><option value="za">名前 Z→A</option><option value="ida">ID 昇順</option><option value="idd">ID 降順</option></select>
 <div id="tip" hidden></div>
-<p class="hint">2文字以上入力すると、候補が出ます。「id:6123」のように入力すると、IDで検索できます。候補をクリックすると「名前(ID)」の形で入ります。レーベルとアーティストの両方を選ぶと、そのレーベルのそのアーティストのリリースだけを取得します。アーティストだけの場合は、本人名義のリリースを取得します（1件ずつ詳細を取得するため時間がかかります）。</p>
+<p class="hint">2文字以上入力すると、候補が出ます。「id:6123」のように入力すると、IDで検索できます。候補をクリックすると「名前(ID)」の形で入ります。レーベルとアーティストの両方を選ぶと、そのレーベルのそのアーティストのリリースだけを取得します。アーティストだけの場合は、本人名義（メインアーティスト、リミックス）のリリースを取得します（1件ずつ詳細を取得するため時間がかかります）。</p>
 <label for="cat">カタログ番号</label>
 <input id="cat" class="mono" placeholder="例: CAT（空欄なら全部）">
 <label class="chk"><input type="checkbox" id="exact"> 完全一致（入力どおりのカタログ番号だけ）</label>
@@ -79,6 +79,6 @@
 </div>
 </main>
 
-<script src="script.js?v=20261203g"></script>
+<script src="script.js?v=20261203h"></script>
 </body>
 </html>
