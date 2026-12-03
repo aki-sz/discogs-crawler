@@ -277,7 +277,7 @@ $('go').onclick=async()=>{
     const tf=(aid||aq)?(t=>{
       const ow=t.ow.some(([i,n])=>mt(i,n));
       let rm=t.rm.length>0,rmM=t.rm.some(([i,n])=>mt(i,n));
-      if(!rm){const m=(t.title||'').match(/\(([^()]*?)\s*(?:remix|rmx)[^()]*\)/i);if(m){rm=true;rmM=!!(tn&&m[1]&&tn(m[1]))}}
+      {const m=(t.title||'').match(/\(([^()]*?)\s*(?:remix|rmx)[^()]*\)/i);if(m){rm=true;if(tn&&m[1]&&tn(m[1]))rmM=true}}
       if(rmM)return 'own';
       if(ow)return rm?'other':'ok';
       return '';
@@ -432,7 +432,8 @@ fillSel($('fsort'),SORTLABELS);
 function resort(){
   orig=null;setRestore();
   const c=queue[cur];queue=build();sel.clear();anchor=-1;renderQ();
-  if(!c||!queue.length){cur=-1;return}
+  if(!queue.length){cur=-1;return}
+  if(!c){playAt(0,false,true);return}
   const i=queue.findIndex(t=>key(t)===key(c));
   if(i<0)cur=-1;else playAt(i,true);
 }
@@ -461,7 +462,7 @@ document.querySelectorAll('#qhead [data-k]').forEach(b=>b.onclick=()=>{
 });
 $('shufRel').onclick=()=>{shuf='rel';sortKey=null;paintHead();if(queue.length)resort()};
 $('shufTrk').onclick=()=>{shuf='trk';sortKey=null;paintHead();if(queue.length)resort()};
-$('dedup').onchange=$('exown').onchange=$('exother').onchange=()=>{if(queue.length)resort()};
+$('dedup').onchange=$('exown').onchange=$('exother').onchange=()=>{if(queue.length||loaded.length)resort()};
 paintHead();
 function fillYears(sel,lo,hi){
   sel.innerHTML='<option value="">指定なし</option>';
@@ -572,7 +573,7 @@ function diagnose(){
     o.push('  動画（Discogs上の登録）:');
     (r.vs||[]).forEach(v=>o.push('    '+v.title+' | '+(v.duration||'-')+'秒'));
     o.push('  判定結果（動画 | 対応トラック | 点 | 曲キー | 結果）:');
-    r.videos.forEach(v=>{const i=W.info.get(r.id+':'+v.yt)||{};o.push('    '+v.title+' | '+(v.pos||'-')+' '+(v.tt||'(なし)')+' | '+(v.sc||0).toFixed(2)+' | '+(i.key||'-')+' | '+(rmxHide(v)?'非表示：リミックス除外（'+(v.rk==='own'?'本人':'他人')+'によるリミックス）':(i.why||'-')))});
+    r.videos.forEach(v=>{const i=W.info.get(r.id+':'+v.yt)||{};o.push('    '+v.title+' | '+(v.pos||'-')+' '+(v.tt||'(なし)')+(v.rk?' ['+(v.rk==='own'?'本人リミックス':'他人リミックス')+']':'')+' | '+(v.sc||0).toFixed(2)+' | '+(i.key||'-')+' | '+(rmxHide(v)?'非表示：リミックス除外（'+(v.rk==='own'?'本人':'他人')+'によるリミックス）':(i.why||'-')))});
     o.push('');
   });
   const rj=rejected.filter(r=>!c||[r.id,r.catno,r.artist,r.title].join(' ').toLowerCase().includes(c));
