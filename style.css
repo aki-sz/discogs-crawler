@@ -20,13 +20,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,li:focus-visible{o
 .hint{font-size:12.5px;color:var(--sub);margin:4px 0 0}
 label.chk{display:flex;align-items:center;gap:6px;margin:8px 0 0;color:var(--ink);cursor:pointer}
 label.chk input{width:auto}
-#found,#afound{margin:8px 0 0;padding:0;list-style:none;max-height:260px;overflow:auto}
 #tip{position:fixed;z-index:20;width:360px;max-width:calc(100vw - 16px);display:flex;gap:10px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:none;font-size:12.5px;line-height:1.5}
 #tip[hidden]{display:none}
 #tip img{width:96px;height:96px;object-fit:cover;border-radius:4px;flex:none;background:var(--bg)}
 #tip p{margin:4px 0 0;color:var(--sub);word-break:break-word;max-height:11em;overflow:hidden}
-#found li,#afound li{padding:5px 6px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px}
-#found li:hover,#afound li:hover{background:var(--bg)}
 #status{margin-top:10px;font-size:13px;min-height:2.6em}
 .bar{height:4px;background:var(--line);border-radius:2px;margin-top:6px}.bar i{display:block;height:100%;width:0;background:var(--acc);border-radius:2px}
 #pw{position:relative;padding-top:56.25%;background:#000;border-radius:4px;overflow:hidden}
@@ -59,7 +56,7 @@ button[aria-pressed=true]{background:var(--acc);color:var(--accink);border-color
 #now a{text-decoration:underline}
 
 .sugwrap{position:relative}
-.sug{position:absolute;left:0;right:78px;top:100%;z-index:15;margin:2px 0 0;padding:0;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:4px;max-height:280px;overflow:auto;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+.sug{position:absolute;left:0;right:0;top:100%;z-index:15;margin:2px 0 0;padding:0;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:4px;max-height:240px;overflow-y:auto;box-shadow:0 6px 20px rgba(0,0,0,.2)}
 .sug[hidden]{display:none}
 .sug li{display:flex;gap:8px;align-items:baseline;padding:6px 8px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--line)}
 .sug li:last-child{border-bottom:0}

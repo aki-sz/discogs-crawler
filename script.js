@@ -13,7 +13,8 @@ async function api(path){
 }
 function status(t,e){const s=$('status');s.textContent=t;s.className=e?'err':''}
 
-let labels=[],artists=[];const profCache=new Map();let tipFor=null,lx=0,ly=0;
+const profCache=new Map();let tipFor=null,lx=0,ly=0;
+try{localStorage.removeItem('dc_hist_labels');localStorage.removeItem('dc_hist_artists')}catch(e){}
 function moveTip(x,y){lx=x;ly=y;const t=$('tip');
   t.style.left=Math.max(8,Math.min(x+16,innerWidth-t.offsetWidth-8))+'px';
   t.style.top=Math.max(8,Math.min(y+16,innerHeight-t.offsetHeight-8))+'px'}
@@ -21,9 +22,11 @@ function cleanProfile(s){return (s||'').replace(/\[url=[^\]]*\]([^\[]*)\[\/url\]
 function hideTip(){tipFor=null;$('tip').hidden=true}
 const cleanName=s=>(s||'').replace(/\s*\(\d+\)/g,'').trim();
 const KIND={
-  labels:{type:'label',path:'/labels/',q:'lq',sort:'lsort',ul:'found',noun:'レーベル',get:()=>labels,set:v=>{labels=v}},
-  artists:{type:'artist',path:'/artists/',q:'aq',sort:'asort',ul:'afound',noun:'アーティスト',get:()=>artists,set:v=>{artists=v}}
+  labels:{type:'label',path:'/labels/',sort:'lsort',noun:'レーベル'},
+  artists:{type:'artist',path:'/artists/',sort:'asort',noun:'アーティスト'}
 };
+const chosen={labels:null,artists:null};
+const getId=k=>chosen[k]?String(chosen[k].id):'';
 async function showTip(kind,x,cx,cy){
   const id=kind+x.id,t=$('tip');tipFor=id;t.innerHTML='';t.hidden=false;
   const im=x.cover_image&&!/spacer/.test(x.cover_image)?x.cover_image:(x.thumb&&!/spacer/.test(x.thumb)?x.thumb:'');
@@ -37,32 +40,6 @@ async function showTip(kind,x,cx,cy){
     if(pr===undefined){const d=await api(KIND[kind].path+x.id);pr=cleanProfile(d.profile);if(pr.length>500)pr=pr.slice(0,500)+'…';profCache.set(id,pr)}
     if(tipFor===id){p.textContent=pr||'（説明文は登録されていません）';moveTip(lx,ly)}
   }catch(e){if(tipFor===id)p.textContent='説明を取得できませんでした。'}
-}
-function histGet(kind){try{return JSON.parse(store.get('dc_hist_'+kind)||'[]')}catch(e){return[]}}
-function histAdd(kind,x){const h=histGet(kind).filter(y=>y.id!==x.id);h.unshift({id:x.id,title:x.title});store.set('dc_hist_'+kind,JSON.stringify(h.slice(0,50)))}
-function pickItem(kind,x){
-  hideTip();histAdd(kind,x);
-  if(kind==='labels'){$('lid').value=x.id;$('lq').value=x.title;loadYears()}
-  else{$('aid').value=x.id;$('aq').value=cleanName(x.title);if(!$('lid').value.trim())loadYears()}
-}
-function renderResults(kind){
-  const K=KIND[kind],ul=$(K.ul),k=$(K.sort).value,a=K.get().slice();
-  const nm=(x,y)=>x.title.localeCompare(y.title,undefined,{sensitivity:'base'});
-  if(k==='az')a.sort(nm);if(k==='za')a.sort((x,y)=>nm(y,x));
-  if(k==='ida')a.sort((x,y)=>x.id-y.id);if(k==='idd')a.sort((x,y)=>y.id-x.id);
-  ul.innerHTML='';
-  a.forEach(x=>{
-    const li=document.createElement('li');li.tabIndex=0;
-    li.textContent=x.title+'（ID '+x.id+'）';
-    const pick=()=>pickItem(kind,x);
-    li.onclick=pick;li.onkeydown=e=>{if(e.key==='Enter')pick()};
-    li.onmouseenter=e=>showTip(kind,x,e.clientX,e.clientY);
-    li.onmousemove=e=>moveTip(e.clientX,e.clientY);
-    li.onmouseleave=hideTip;
-    li.onfocus=()=>{const r=li.getBoundingClientRect();showTip(kind,x,r.right,r.top)};
-    li.onblur=hideTip;
-    ul.appendChild(li);
-  });
 }
 function regexKeywords(src){
   const parts=[];let cur='',esc=false,cls=false;
@@ -89,91 +66,99 @@ async function searchEntities(kind,q,pages){
   }
   return all;
 }
-async function runSearch(kind){
-  store.set('dc_token',$('tok').value.trim());
-  const K=KIND[kind],q=$(K.q).value.trim();if(!q)return;
-  const m=q.match(/^\/(.+)\/([a-z]*)$/i);
-  try{
-    if(m){
-      let re;
-      try{re=new RegExp(m[1],m[2].replace(/[gy]/g,''))}catch(e){status('正規表現が正しくありません：'+e.message,1);return}
-      const kws=[...new Set(regexKeywords(m[1]))].slice(0,4);
-      if(!kws.length){status('正規表現から検索語を取り出せませんでした。英数字2文字以上の文字列を含めてください。',1);return}
-      status(K.noun+'を検索中…（'+kws.join(' / ')+'）');
-      const seen=new Map();
-      for(let i=0;i<kws.length;i++){
-        (await searchEntities(kind,kws[i],3)).forEach(x=>seen.set(x.id,x));
-        if(i<kws.length-1)await sleep(1100);
-      }
-      const r=[...seen.values()].filter(x=>re.test(x.title)||re.test(cleanName(x.title)));
-      K.set(r);renderResults(kind);
-      status(r.length?('正規表現に一致する'+K.noun+'：'+r.length+'件（検索語：'+kws.join(' / ')+'）'):'正規表現に一致する'+K.noun+'が見つかりません（検索語：'+kws.join(' / ')+'）。',!r.length);
-    }else{
-      const d=await api('/database/search?type='+K.type+'&per_page=50&q='+encodeURIComponent(q));
-      K.set(d.results);renderResults(kind);
-      if(!d.results.length)status(K.noun+'が見つかりません。',1);
-    }
-  }catch(e){status(e.message+'：トークンを確認してください。',1)}
-}
-$('ls').onclick=()=>runSearch('labels');
-$('as').onclick=()=>runSearch('artists');
-$('lsort').onchange=()=>renderResults('labels');
-$('asort').onchange=()=>renderResults('artists');
-$('lq').onkeydown=e=>{if(e.key==='Enter')$('ls').click()};
-$('aq').onkeydown=e=>{if(e.key==='Enter')$('as').click()};
-
 const sugCache=new Map(),sugSeq={labels:0,artists:0};
 function setupSuggest(kind,inputId,ulId){
-  const inp=$(inputId),ul=$(ulId);let items=[],idx=-1,timer=null;
-  const close=()=>{ul.hidden=true;items=[];idx=-1};
-  const draw=msg=>{
+  const K=KIND[kind],inp=$(inputId),ul=$(ulId);
+  let raw=[],items=[],idx=-1,timer=null,msg='';
+  const sortItems=()=>{
+    const k=$(K.sort).value,a=raw.slice();
+    const nm=(x,y)=>x.title.localeCompare(y.title,undefined,{sensitivity:'base'});
+    if(k==='az')a.sort(nm);if(k==='za')a.sort((x,y)=>nm(y,x));
+    if(k==='ida')a.sort((x,y)=>x.id-y.id);if(k==='idd')a.sort((x,y)=>y.id-x.id);
+    items=a;
+  };
+  const close=()=>{ul.hidden=true;idx=-1;hideTip()};
+  const draw=()=>{
     ul.innerHTML='';
     items.forEach((x,i)=>{
       const li=document.createElement('li');li.setAttribute('role','option');if(i===idx)li.classList.add('on');
       const a=document.createElement('span'),b=document.createElement('small');
-      a.textContent=x.title;b.textContent=(x.hist?'履歴　':'')+'ID '+x.id;
+      a.textContent=x.title;b.textContent='ID '+x.id;
       li.append(a,b);
       li.onmousedown=e=>{e.preventDefault();choose(i)};
+      li.onmouseenter=e=>showTip(kind,x,e.clientX,e.clientY);
+      li.onmousemove=e=>moveTip(e.clientX,e.clientY);
+      li.onmouseleave=hideTip;
       ul.appendChild(li);
     });
     if(msg){const m=document.createElement('li');m.className='msg';m.textContent=msg;m.onmousedown=e=>e.preventDefault();ul.appendChild(m)}
     ul.hidden=!(items.length||msg);
+    if(idx>=0&&ul.children[idx])ul.children[idx].scrollIntoView({block:'nearest'});
   };
-  const choose=i=>{const x=items[i];if(!x)return;close();pickItem(kind,x)};
+  const choose=i=>{
+    const x=items[i];if(!x)return;
+    close();
+    chosen[kind]={id:x.id,title:x.title,text:x.title+'('+x.id+')'};
+    inp.value=chosen[kind].text;
+    if(kind==='labels'||!getId('labels'))loadYears();
+  };
   const update=async()=>{
     const q=inp.value.trim();
-    if(q.length<2||/^\/.+\/[a-z]*$/i.test(q)){close();return}
-    const nq=norm(cleanName(q));
-    const h=histGet(kind).filter(x=>norm(cleanName(x.title)).includes(nq)).slice(0,4).map(x=>({...x,hist:true}));
+    if(chosen[kind]&&inp.value===chosen[kind].text){close();return}
+    if(q.length<2){raw=[];items=[];msg='';close();return}
     const my=++sugSeq[kind],ck=kind+'|'+q.toLowerCase();
-    items=h;idx=-1;
     let res=sugCache.get(ck);
     if(!res){
-      if(busy){draw('リリースを取得中のため、候補は履歴のみ表示しています');return}
-      if(!$('tok').value.trim()){draw('Discogs個人用トークンを入力すると、候補を表示します');return}
-      draw('候補を検索中…');
-      try{res=(await api('/database/search?type='+KIND[kind].type+'&per_page=8&q='+encodeURIComponent(q))).results;sugCache.set(ck,res)}
-      catch(e){if(my===sugSeq[kind]&&document.activeElement===inp)draw('候補を取得できませんでした：'+e.message);return}
+      if(busy){raw=[];items=[];msg='リリースを取得中のため、候補は表示できません';draw();return}
+      if(!$('tok').value.trim()){raw=[];items=[];msg='Discogs個人用トークンを入力すると、候補を表示します';draw();return}
+      msg='候補を検索中…';draw();
+      try{
+        const m=q.match(/^\/(.+)\/([a-z]*)$/i);
+        if(m){
+          let re;
+          try{re=new RegExp(m[1],m[2].replace(/[gy]/g,''))}catch(e){raw=[];items=[];msg='正規表現が正しくありません：'+e.message;draw();return}
+          const kws=[...new Set(regexKeywords(m[1]))].slice(0,4);
+          if(!kws.length){raw=[];items=[];msg='正規表現から検索語を取り出せませんでした（英数字2文字以上を含めてください）';draw();return}
+          const seen=new Map();
+          for(let i=0;i<kws.length;i++){
+            (await searchEntities(kind,kws[i],2)).forEach(x=>seen.set(x.id,x));
+            if(i<kws.length-1)await sleep(1100);
+          }
+          res=[...seen.values()].filter(x=>re.test(x.title)||re.test(cleanName(x.title)));
+        }else res=await searchEntities(kind,q,1);
+        sugCache.set(ck,res);
+      }catch(e){
+        if(my===sugSeq[kind]&&document.activeElement===inp){raw=[];items=[];msg='候補を取得できませんでした：'+e.message;draw()}
+        return;
+      }
     }
     if(my!==sugSeq[kind]||document.activeElement!==inp)return;
-    const ids=new Set(h.map(x=>x.id));
-    items=h.concat(res.filter(x=>!ids.has(x.id)).slice(0,8));idx=-1;
-    draw(items.length?'':'候補が見つかりません');
+    raw=res;msg=res.length?'':'候補が見つかりません';sortItems();idx=-1;draw();
   };
-  inp.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(update,500)});
+  inp.addEventListener('input',()=>{
+    if(chosen[kind]&&inp.value!==chosen[kind].text)chosen[kind]=null;
+    clearTimeout(timer);timer=setTimeout(update,500);
+  });
+  inp.addEventListener('focus',()=>{if(!(chosen[kind]&&inp.value===chosen[kind].text))update()});
   inp.addEventListener('keydown',e=>{
-    if(ul.hidden)return;
-    if(e.key==='ArrowDown'){e.preventDefault();idx=(idx+1)%items.length;draw()}
-    else if(e.key==='ArrowUp'){e.preventDefault();idx=(idx-1+items.length)%items.length;draw()}
-    else if(e.key==='Enter'&&idx>=0){e.preventDefault();e.stopImmediatePropagation();choose(idx)}
-    else if(e.key==='Enter'||e.key==='Escape')close();
-  },true);
+    if(e.key==='Enter'){
+      e.preventDefault();
+      if(!ul.hidden&&idx>=0)choose(idx);else{clearTimeout(timer);update()}
+    }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      if(!items.length)return;
+      e.preventDefault();
+      if(ul.hidden){draw();return}
+      idx=e.key==='ArrowDown'?(idx+1)%items.length:(idx-1+items.length)%items.length;draw();
+    }else if(e.key==='Escape')close();
+  });
   inp.addEventListener('blur',()=>setTimeout(close,150));
+  $(K.sort).onchange=()=>{sortItems();idx=-1;if(!ul.hidden)draw()};
 }
 setupSuggest('labels','lq','lsug');
 setupSuggest('artists','aq','asug');
 
 function artistFilter(){
+  if(chosen.artists){const n=norm(cleanName(chosen.artists.title));return a=>norm(cleanName(a)).includes(n)}
   const v=$('aq').value.trim();
   if(!v)return null;
   const m=v.match(/^\/(.+)\/([a-z]*)$/i);
@@ -212,8 +197,9 @@ function catFilter(){
 $('halt').onclick=()=>{halted=true};
 $('go').onclick=async()=>{
   store.set('dc_token',$('tok').value.trim());
-  const lid=$('lid').value.trim(),aid=$('aid').value.trim(),aq=$('aq').value.trim();
-  if(!lid&&!aid){status(aq?'アーティストは、検索して一覧から選んでください（レーベルと併用する場合は、選ばなくても絞り込めます）。':'レーベルまたはアーティストを指定してください。',1);return}
+  const lid=getId('labels'),aid=getId('artists'),lt=$('lq').value.trim(),aq=$('aq').value.trim();
+  if(lt&&!lid){status('レーベルは、候補の一覧から選んでください。',1);return}
+  if(!lid&&!aid){status(aq?'アーティストは、候補の一覧から選んでください（レーベルと併用する場合は、名前や正規表現を入力するだけでも絞り込めます）。':'レーベルまたはアーティストを指定してください。',1);return}
   halted=false;loaded=[];excluded.clear();
   queue=[];cur=-1;pend=null;sel.clear();anchor=-1;renderQ();if(ready)player.stopVideo();
   $('now').innerHTML='<span class="hint">取得したリリースは再生リストに追加されます。最初の1曲はプレイヤーに読み込まれます（再生ボタンで開始）。他の曲はダブルクリックで再生します。</span>';
@@ -223,7 +209,6 @@ $('go').onclick=async()=>{
   const useYear=!!($('y1').value||$('y2').value);
   busy=true;
   try{
-    if(lid&&!af&&aid){const d=await api('/artists/'+aid);const nm=norm(cleanName(d.name));af=a=>norm(cleanName(a)).includes(nm);await sleep(1100)}
     let page=1,pages=1,all=[];
     const base=lid?'/labels/'+lid+'/releases':'/artists/'+aid+'/releases';
     while(page<=pages&&!halted){
@@ -361,7 +346,7 @@ function fillYears(sel,lo,hi){
   for(let y=lo;y<=hi;y++){const o=document.createElement('option');o.value=y;o.textContent=y+'年';sel.append(o)}
 }
 async function loadYears(){
-  const lid=$('lid').value.trim(),aid=$('aid').value.trim();
+  const lid=getId('labels'),aid=getId('artists');
   const base=/^\d+$/.test(lid)?'/labels/'+lid+'/releases':(/^\d+$/.test(aid)?'/artists/'+aid+'/releases':null);
   if(!base)return;
   status('リリース年の範囲を取得中…');
@@ -374,8 +359,6 @@ async function loadYears(){
     status('リリース年の範囲：'+lo+'〜'+hi+'年');
   }catch(e){status(e.message,1)}
 }
-$('lid').onchange=loadYears;
-$('aid').onchange=()=>{if(!$('lid').value.trim())loadYears()};
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function cmpTrack(k,d){
   const F={ttl:'ttl',alb:'rt',art:'ar'};
