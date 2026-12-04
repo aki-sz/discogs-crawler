@@ -450,6 +450,8 @@ function orderVideos(vs,tl){
       }
       // 「K.A.O.S」と「Kaos」のように、記号や空白の違いだけの曲名も一致とみなす
       if(ts===0&&t.sq.length>=4&&x.sq.includes(t.sq))ts=.8;
+      // 「5 AM」と「5AM」のような短い曲名は、動画タイトルの連続した単語をつなげたものと一致するかで判定する
+      if(ts===0&&t.sq.length>=3&&x.vwa.some((_,i)=>{let j=i,u='';while(j<x.vwa.length&&j<i+6&&u.length<t.sq.length){u+=x.vwa[j++]}return u===t.sq}))ts=.8;
       // 別のリミックス名の動画が、似た曲名のトラックに引き寄せられないようにする（例: 「Let's Fly (DeejayBee Remix)」を「Let's Fly (Unique's Classic Mix)」のトラックに付けない）
       if(ts>0&&ts<1&&x.vqual&&t.dq.length&&!t.dq.some(w=>x.vwa.some(v=>v===w||(w.length>=4&&v.length>=4&&(v.startsWith(w)||w.startsWith(v))))))ts=0;
       if(ts===0&&t.g&&x.M.includes(t))ts=.75/x.M.length;
