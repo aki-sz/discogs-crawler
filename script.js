@@ -564,7 +564,18 @@ async function loadYears(){
     let lo=Infinity,hi=-Infinity;
     for(let k=0;k<bases.length;k++){
       status('リリース年の範囲を取得中…'+(bases.length>1?' '+(k+1)+'/'+bases.length:''));
-      const g=async o=>(await api(bases[k]+'?per_page=100&sort=year&sort_order='+o)).releases.map(r=>r.year).filter(y=>y>0);
+      // アーティストの一覧には、参加（Appearance）やプロデューサーなど、取得対象外の役割も入っているため、取得時と同じ条件（本人名義・リミックス）に合うものだけで、年の範囲を決める
+      const okRel=r=>lab||((r.type==='release'||(r.type==='master'&&r.main_release))&&(!r.role||r.role==='Main'||r.role==='Remix'));
+      const g=async o=>{
+        for(let pg=1;pg<=6&&!stale();pg++){
+          const d=await api(bases[k]+'?per_page=100&sort=year&sort_order='+o+'&page='+pg);
+          const ys=(d.releases||[]).filter(okRel).map(r=>r.year).filter(y=>y>0);
+          if(ys.length)return ys;
+          if(!d.pagination||pg>=d.pagination.pages)break;
+          await sleep(1100);
+        }
+        return [];
+      };
       const a=await g('asc');await sleep(1100);const z=await g('desc');
       if(stale())return;
       if(a.length)lo=Math.min(lo,...a);
