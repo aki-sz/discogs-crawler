@@ -407,7 +407,7 @@ const sec=v=>{if(v==null||v==='')return 0;if(typeof v==='number')return v;const 
 const taOf=t=>{const l=(t.ow||[]).map(a=>cleanName(a[1])).filter(Boolean);const j=l.join(', ');return /^various$/i.test(j)?'':j};
 const rxOf=t=>(t.rm||[]).map(a=>cleanName(a[1])).filter(Boolean).join(', ');
 function orderVideos(vs,tl){
-  const tr=flat(tl).map((t,i)=>{const n=norm(t.title),b=norm((t.title||'').replace(/[\(\[（【][^\)\]）】]*[\)\]）】]/g,'')),bw=new Set(b.split(' '));return{i,title:t.title,pos:t.position||'',n,b,w:new Set(n.split(' ')),qw:new Set(n.split(' ').filter(x=>x&&!bw.has(x))),d:sec(t.duration),ta:taOf(t),rx:rxOf(t),sq:n.replace(/ /g,''),g:GENERIC.test(norm(t.title)),an:(t.ow||[]).map(a=>norm(cleanName(a[1])).replace(/ /g,'')).filter(a=>a.length>=4&&a!=='various'&&a!=='unknownartist'&&a!=='noartist')}}).filter(t=>t.n);
+  const tr=flat(tl).map((t,i)=>{const n=norm(t.title),b=norm((t.title||'').replace(/[\(\[（【][^\)\]）】]*[\)\]）】]/g,'')),bw=new Set(b.split(' '));return{i,title:t.title,pos:t.position||'',n,b,w:new Set(n.split(' ')),qw:new Set(n.split(' ').filter(x=>x&&!bw.has(x))),d:sec(t.duration),ta:taOf(t),rx:rxOf(t),sq:n.replace(/ /g,''),g:GENERIC.test(norm(t.title)),an:(t.ow||[]).map(a=>norm(cleanName(a[1])).replace(/ /g,'')).filter(a=>a.length>=3&&a!=='various'&&a!=='unknownartist'&&a!=='noartist')}}).filter(t=>t.n);
   const vv=vs.map((v,k)=>({v,k,yt:ytid(v.uri)})).filter(x=>x.yt).map(x=>{const vn=norm(x.v.title);const hm=(x.v.title||'').match(/[_\[\(]([A-Da-d]{1,2}\d{0,2}|\d{1,2})[_\]\)]/)||(x.v.title||'').match(/[\s_-]([A-D]\d{0,2})\s*$/);return{...x,vn,vw:new Set(vn.split(' ')),sq:vn.replace(/ /g,''),d:sec(x.v.duration),ph:hm?hm[1].toLowerCase():''}});
   // 「Untitled」など曲名が汎用的なトラックは、曲名では見分けられないので、トラックのアーティスト名が動画タイトルに含まれるかで対応付ける
   vv.forEach(x=>{x.M=tr.filter(t=>t.g&&t.an.some(a=>x.sq.includes(a)))});
@@ -563,9 +563,11 @@ const ANYBR=/\s*[\(\[\{（【][^\)\]\}）】]*[\)\]\}）】]/g;
 const artKey=a=>norm((a||'').split(/\s*(?:,|&|\+|\bft\.?|\bfeat\.?|\bfeaturing\b|\bvs\.?|\bx\b|\band\b|\bwith\b)\s*/i)[0]);
 // 「Untitled」「Intro」など、どのリリースにもある汎用的な曲名は、リリース・位置ごとに別の曲として扱う（重複除外で消えないようにする）
 const GENERIC=/^(untitled|unknown|no title|untitled track|無題|track|intro|outro|interlude|skit|bonus|bonus track)( \d+)?$/;
+// 同じカタログ番号のリリース（再発盤など）は、同じリリースとみなす
+const catId=r=>{const k=catKey(r.catno);return (k.p||k.n>=0)?k.p+k.n:'r'+r.id};
 function dupKey(r,sk,pos,ta){
   if(!sk)return '';
-  return artKey(ta||r.artist)+'|'+sk+(GENERIC.test(sk)||/^(track|untitled) ?\d*$/.test(sk)?'|r'+r.id+'|'+(pos||''):'');
+  return artKey(ta||r.artist)+'|'+sk+(GENERIC.test(sk)||/^(track|untitled) ?\d*$/.test(sk)?'|'+catId(r)+'|'+(pos||''):'');
 }
 function songKey(v){
   let t=v.tt||v.title||'';
@@ -591,14 +593,14 @@ function winners(){
     const key=v.full?'':dupKey(r,songKey(v),v.pos,v.ta);
     const rk=-Math.min(v.ti,999)*10+(v.sc||0)-(VAR.test(v.tt||v.title||'')?.5:0)-(r.year||9999)*.01;
     const id=r.id+':'+v.yt;
-    all.push({id,key,rk,d:v.d||0});
+    all.push({id,key,rk,d:v.d||0,y:r.year||0});
   })});
   // 同じ曲キーの中で、長さが大きく違う（DUR_GAP秒を超える）ものは別の曲として残す。長さが不明なものは、同じ曲とみなす
-  const byKey=new Map(),chosen=new Set(),dupOf=new Map();
+  const byKey=new Map(),chosen=new Set(),dupOf=new Map(),yr=new Map(); // yr: 重複としてまとめた動画のうち、いちばん古いリリースの年
   all.forEach(x=>{if(x.drop||!x.key)return;if(!byKey.has(x.key))byKey.set(x.key,[]);byKey.get(x.key).push(x)});
   byKey.forEach(l=>{
     l.sort((a,b)=>b.rk-a.rk);const win=[];
-    l.forEach(x=>{const w=win.find(c=>!c.d||!x.d||Math.abs(c.d-x.d)<=DUR_GAP);if(w)dupOf.set(x.id,w.id);else{win.push(x);chosen.add(x.id)}});
+    l.forEach(x=>{const w=win.find(c=>!c.d||!x.d||Math.abs(c.d-x.d)<=DUR_GAP);if(w){dupOf.set(x.id,w.id);if(x.y&&(!yr.has(w.id)||x.y<yr.get(w.id)))yr.set(w.id,x.y)}else{win.push(x);chosen.add(x.id);if(x.y)yr.set(x.id,x.y)}});
   });
   const W=new Set(),nv=new Set(),have=new Set([...byKey.keys()]),seenNv=new Set();
   loaded.slice().sort((a,b)=>cmpCat(a.catno,b.catno)||(a.year||9999)-(b.year||9999)||a.id-b.id).forEach(r=>(r.nov||[]).forEach(n=>{
@@ -608,7 +610,7 @@ function winners(){
     nv.add(r.id+':nv'+n.ti);
   }));
   all.forEach(x=>{if(x.drop)return;const w=!x.key||chosen.has(x.id);if(w){W.add(x.id);info.set(x.id,{key:x.key,why:'表示'})}else info.set(x.id,{key:x.key,why:'非表示：同じ曲の別動画が優先（'+dupOf.get(x.id)+'）'})});
-  wRes={W,nv,info,removed:all.length-W.size+dupYt};wFor=loaded;wLen=loaded.length;wFlag=fl;
+  wRes={W,nv,yr,info,removed:all.length-W.size+dupYt};wFor=loaded;wLen=loaded.length;wFlag=fl;
   return wRes;
 }
 function vids(r){
@@ -626,7 +628,7 @@ function relItems(r){
   return o;
 }
 function mkItem(r,v){if(v.full){const f=(r.title||'')+' (Full Album)';return{rid:r.id,yt:v.yt,vt:v.title,tt:f,ttl:f,full:true,pos:'',cat:r.catno,rt:r.title,ar:r.artist,aa:r.artist,rx:'',yr:r.year}}
-  return{rid:r.id,yt:v.yt,vt:v.title,tt:v.tt,ttl:titleMode==='video'?v.title:(v.tt||v.title),pos:v.pos,cat:r.catno,rt:r.title,ar:v.ta||r.artist,aa:r.artist,rx:v.rx||'',yr:r.year}}
+  return{rid:r.id,yt:v.yt,vt:v.title,tt:v.tt,ttl:titleMode==='video'?v.title:(v.tt||v.title),pos:v.pos,cat:r.catno,rt:r.title,ar:v.ta||r.artist,aa:r.artist,rx:v.rx||'',yr:($('dedup').checked&&winners().yr.get(r.id+':'+v.yt))||r.year}}
 function addToQueue(rel){
   const items=relItems(rel);
   if(!items.length)return;
