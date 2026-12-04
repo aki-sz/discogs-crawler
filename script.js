@@ -405,10 +405,12 @@ const VAR=/\b(remix|rmx|live|edit|dub|instrumental|acoustic|cover|reprise|demo|v
 const sec=v=>{if(v==null||v==='')return 0;if(typeof v==='number')return v;const p=String(v).split(':').map(Number);return p.some(isNaN)?0:p.reduce((a,n)=>a*60+n,0)};
 // 曲ごとのアーティスト名（リリースが「Various」でも、曲に登録されたアーティストを表示するため）
 const taOf=t=>{const l=(t.ow||[]).map(a=>cleanName(a[1])).filter(Boolean);const j=l.join(', ');return /^various$/i.test(j)?'':j};
+const QSTOP=new Set(['remix','rmx','mix','edit','version','original','radio','extended','dub','instrumental','vip','rework','bootleg','live','acoustic','cover','reprise','demo','remaster','the','and','mixed']);
+const QBR=/[\(\[（【][^\)\]）】]*\b(remix|rmx|mix|edit|version|dub|vip|rework|bootleg)\b[^\)\]）】]*[\)\]）】]/i;
 const rxOf=t=>(t.rm||[]).map(a=>cleanName(a[1])).filter(Boolean).join(', ');
 function orderVideos(vs,tl){
-  const tr=flat(tl).map((t,i)=>{const n=norm(t.title),b=norm((t.title||'').replace(/[\(\[（【][^\)\]）】]*[\)\]）】]/g,'')),bw=new Set(b.split(' '));return{i,title:t.title,pos:t.position||'',n,b,w:new Set(n.split(' ')),qw:new Set(n.split(' ').filter(x=>x&&!bw.has(x))),d:sec(t.duration),ta:taOf(t),rx:rxOf(t),sq:n.replace(/ /g,''),g:GENERIC.test(norm(t.title)),an:(t.ow||[]).map(a=>norm(cleanName(a[1])).replace(/ /g,'')).filter(a=>a.length>=3&&a!=='various'&&a!=='unknownartist'&&a!=='noartist')}}).filter(t=>t.n);
-  const vv=vs.map((v,k)=>({v,k,yt:ytid(v.uri)})).filter(x=>x.yt).map(x=>{const vn=norm(x.v.title);const hm=(x.v.title||'').match(/[_\[\(]([A-Da-d]{1,2}\d{0,2}|\d{1,2})[_\]\)]/)||(x.v.title||'').match(/[\s_-]([A-D]\d{0,2})\s*$/);return{...x,vn,vw:new Set(vn.split(' ')),sq:vn.replace(/ /g,''),d:sec(x.v.duration),ph:hm?hm[1].toLowerCase():''}});
+  const tr=flat(tl).map((t,i)=>{const n=norm(t.title),b=norm((t.title||'').replace(/[\(\[（【][^\)\]）】]*[\)\]）】]/g,'')),bw=new Set(b.split(' '));return{i,title:t.title,pos:t.position||'',n,b,w:new Set(n.split(' ')),qw:new Set(n.split(' ').filter(x=>x&&!bw.has(x))),d:sec(t.duration),dq:[...new Set(n.split(' ').filter(w=>w&&!bw.has(w)&&w.length>=3&&!QSTOP.has(w)))],ta:taOf(t),rx:rxOf(t),sq:n.replace(/ /g,''),g:GENERIC.test(norm(t.title)),an:(t.ow||[]).map(a=>norm(cleanName(a[1])).replace(/ /g,'')).filter(a=>a.length>=3&&a!=='various'&&a!=='unknownartist'&&a!=='noartist')}}).filter(t=>t.n);
+  const vv=vs.map((v,k)=>({v,k,yt:ytid(v.uri)})).filter(x=>x.yt).map(x=>{const vn=norm(x.v.title);const hm=(x.v.title||'').match(/[_\[\(]([A-Da-d]{1,2}\d{0,2}|\d{1,2})[_\]\)]/)||(x.v.title||'').match(/[\s_-]([A-D]\d{0,2})\s*$/);return{...x,vn,vw:new Set(vn.split(' ')),sq:vn.replace(/ /g,''),vqual:QBR.test(x.v.title||''),vwa:vn.split(' ').filter(Boolean),d:sec(x.v.duration),ph:hm?hm[1].toLowerCase():''}});
   // 「Untitled」など曲名が汎用的なトラックは、曲名では見分けられないので、トラックのアーティスト名が動画タイトルに含まれるかで対応付ける
   vv.forEach(x=>{x.M=tr.filter(t=>t.g&&t.an.some(a=>x.sq.includes(a)))});
   // 動画のほとんどに入っている曲名（例: カタログ番号と同じ曲名「Nazdar Bazar 06」）は、その曲を見分ける手がかりにならない
@@ -448,6 +450,8 @@ function orderVideos(vs,tl){
       }
       // 「K.A.O.S」と「Kaos」のように、記号や空白の違いだけの曲名も一致とみなす
       if(ts===0&&t.sq.length>=4&&x.sq.includes(t.sq))ts=.8;
+      // 別のリミックス名の動画が、似た曲名のトラックに引き寄せられないようにする（例: 「Let's Fly (DeejayBee Remix)」を「Let's Fly (Unique's Classic Mix)」のトラックに付けない）
+      if(ts>0&&ts<1&&x.vqual&&t.dq.length&&!t.dq.some(w=>x.vwa.some(v=>v===w||(w.length>=4&&v.length>=4&&(v.startsWith(w)||w.startsWith(v))))))ts=0;
       if(ts===0&&t.g&&x.M.includes(t))ts=.75/x.M.length;
       if(x.ph&&x.ph===String(t.pos||'').toLowerCase())ts=Math.max(ts,.7)+.5;
       let ds=0;
