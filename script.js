@@ -491,7 +491,7 @@ function resort(){
   const i=queue.findIndex(t=>key(t)===key(c));
   if(i<0)cur=-1;else playAt(i,true);
 }
-let sortKey='cat',sortDir=1,shuf=null,titleMode='track';
+let sortKey='cat',sortDir=1,sortSp=false,shuf=null,titleMode='track';
 $('ttlMode').onclick=()=>{
   titleMode=titleMode==='track'?'video':'track';
   $('ttlMode').textContent='タイトル表示：'+(titleMode==='track'?'トラック名':'動画タイトル');
@@ -504,14 +504,15 @@ function paintHead(){
   document.querySelectorAll('#qhead [data-k]').forEach(b=>{
     const on=b.dataset.k===sortKey&&!shuf;
     b.classList.toggle('on',on);
-    b.querySelector('i').textContent=on?(sortDir>0?'▲':'▼'):'';
+    b.querySelector('i').textContent=on?((sortDir>0?'▲':'▼')+(sortSp?'#':'')):'';
   });
   $('shufRel').setAttribute('aria-pressed',shuf==='rel');
   $('shufTrk').setAttribute('aria-pressed',shuf==='trk');
 }
 document.querySelectorAll('#qhead [data-k]').forEach(b=>b.onclick=()=>{
   const k=b.dataset.k;
-  if(sortKey===k&&!shuf)sortDir*=-1;else{sortKey=k;sortDir=1}
+  // 昇順 → 昇順（数字だけ）→ 降順 → 降順（数字だけ）の順に切り替える
+  if(sortKey===k&&!shuf){if(!sortSp)sortSp=true;else{sortSp=false;sortDir*=-1}}else{sortKey=k;sortDir=1;sortSp=false}
   shuf=null;paintHead();if(queue.length)resort();
 });
 $('shufRel').onclick=()=>{shuf='rel';sortKey=null;paintHead();if(queue.length)resort()};
@@ -537,13 +538,17 @@ async function loadYears(){
   }catch(e){status(e.message,1)}
 }
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function cmpTrack(k,d){
+// 数字だけで並べる並び替え用: 文字列の最初の数字（0の数は無視）。数字がなければ最後
+const numOf=s=>{const m=String(s||'').match(/\d+/);return m?parseInt(m[0],10):Infinity};
+function cmpTrack(k,d,sp){
   const F={ttl:'ttl',alb:'rt',art:'ar'};
   const cn=(a,b)=>cmpCat(a.cat,b.cat);
   return (a,b)=>{
     let c=0;
     if(k==='yr')c=(a.yr||0)-(b.yr||0);
+    else if(sp&&k==='cat'){const x=catKey(a.cat),y=catKey(b.cat);c=(x.n<0?Infinity:x.n)===(y.n<0?Infinity:y.n)?0:((x.n<0?Infinity:x.n)<(y.n<0?Infinity:y.n)?-1:1);if(!c)c=cn(a,b)}
     else if(k==='cat')c=cn(a,b);
+    else if(sp){const x=numOf(a[F[k]]),y=numOf(b[F[k]]);c=x===y?0:x<y?-1:1;if(!c)c=(a[F[k]]||'').localeCompare(b[F[k]]||'',undefined,{sensitivity:'base',numeric:true})}
     else c=(a[F[k]]||'').localeCompare(b[F[k]]||'',undefined,{sensitivity:'base',numeric:true});
     return c*d||cn(a,b)||a.seq-b.seq;
   };
@@ -639,7 +644,7 @@ function build(){
   let q=rels.flatMap(relItems);
   q.forEach((t,i)=>t.seq=i);
   if(shuf==='trk')shuffle(q);
-  else if(!shuf&&sortKey)q.sort(cmpTrack(sortKey,sortDir));
+  else if(!shuf&&sortKey)q.sort(cmpTrack(sortKey,sortDir,sortSp));
   return q;
 }
 const sel=new Set(),excluded=new Set();let anchor=-1;
@@ -681,7 +686,7 @@ function paintSel(){
 let dragSet=null,orig=null;
 function clearMarks(){document.querySelectorAll('#q li').forEach(l=>l.classList.remove('dA','dB','drag'))}
 function moveBlock(set,at){
-  if(sortKey||shuf)orig={k:sortKey,d:sortDir,s:shuf,order:queue.map(key)};
+  if(sortKey||shuf)orig={k:sortKey,d:sortDir,sp:sortSp,s:shuf,order:queue.map(key)};
   const items=queue.filter((_,k)=>set.has(k)),c=queue[cur];
   const head=queue.slice(0,at).filter((_,k)=>!set.has(k));
   const tail=queue.slice(at).filter((_,k)=>!set.has(k+at));
@@ -783,7 +788,7 @@ function setRestore(){$('play').disabled=!orig}
 function restoreOrder(){
   if(!orig||!queue.length)return;
   const m=new Map(orig.order.map((k,i)=>[k,i])),rank=t=>m.has(key(t))?m.get(key(t)):1e9;
-  sortKey=orig.k;sortDir=orig.d;shuf=orig.s;paintHead();
+  sortKey=orig.k;sortDir=orig.d;sortSp=!!orig.sp;shuf=orig.s;paintHead();
   const c=queue[cur];
   queue=queue.slice().sort((a,b)=>rank(a)-rank(b));
   orig=null;setRestore();sel.clear();anchor=-1;renderQ();
