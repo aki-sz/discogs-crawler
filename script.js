@@ -369,7 +369,7 @@ $('go').onclick=async()=>{
         const got=new Set((rel.videos||[]).map(v=>v.ti)),tlk=rel.tl||[];
         const sk=(tf&&tlk.length&&tlk.every(t=>t.ow))?tlk.map(tf):null;
         rel.nov=[];
-        tlk.forEach((t,i)=>{if(got.has(i)||!t.title)return;if(sk&&!sk[i])return;rel.nov.push({ti:i,ta:taOf(t),title:t.title,pos:t.position||'',rk:(sk&&(sk[i]==='own'||sk[i]==='other'))?sk[i]:''})});
+        tlk.forEach((t,i)=>{if(got.has(i)||!t.title)return;if(sk&&!sk[i])return;rel.nov.push({ti:i,ta:taOf(t),rx:rxOf(t),title:t.title,pos:t.position||'',rk:(sk&&(sk[i]==='own'||sk[i]==='other'))?sk[i]:''})});
       }
       loaded.push(rel);n++;addToQueue(rel);
       prog();
@@ -405,8 +405,9 @@ const VAR=/\b(remix|rmx|live|edit|dub|instrumental|acoustic|cover|reprise|demo|v
 const sec=v=>{if(v==null||v==='')return 0;if(typeof v==='number')return v;const p=String(v).split(':').map(Number);return p.some(isNaN)?0:p.reduce((a,n)=>a*60+n,0)};
 // 曲ごとのアーティスト名（リリースが「Various」でも、曲に登録されたアーティストを表示するため）
 const taOf=t=>{const l=(t.ow||[]).map(a=>cleanName(a[1])).filter(Boolean);const j=l.join(', ');return /^various$/i.test(j)?'':j};
+const rxOf=t=>(t.rm||[]).map(a=>cleanName(a[1])).filter(Boolean).join(', ');
 function orderVideos(vs,tl){
-  const tr=flat(tl).map((t,i)=>{const n=norm(t.title),b=norm((t.title||'').replace(/[\(\[（【][^\)\]）】]*[\)\]）】]/g,'')),bw=new Set(b.split(' '));return{i,title:t.title,pos:t.position||'',n,b,w:new Set(n.split(' ')),qw:new Set(n.split(' ').filter(x=>x&&!bw.has(x))),d:sec(t.duration),ta:taOf(t),sq:n.replace(/ /g,''),g:GENERIC.test(norm(t.title)),an:(t.ow||[]).map(a=>norm(cleanName(a[1])).replace(/ /g,'')).filter(a=>a.length>=4&&a!=='various'&&a!=='unknownartist'&&a!=='noartist')}}).filter(t=>t.n);
+  const tr=flat(tl).map((t,i)=>{const n=norm(t.title),b=norm((t.title||'').replace(/[\(\[（【][^\)\]）】]*[\)\]）】]/g,'')),bw=new Set(b.split(' '));return{i,title:t.title,pos:t.position||'',n,b,w:new Set(n.split(' ')),qw:new Set(n.split(' ').filter(x=>x&&!bw.has(x))),d:sec(t.duration),ta:taOf(t),rx:rxOf(t),sq:n.replace(/ /g,''),g:GENERIC.test(norm(t.title)),an:(t.ow||[]).map(a=>norm(cleanName(a[1])).replace(/ /g,'')).filter(a=>a.length>=4&&a!=='various'&&a!=='unknownartist'&&a!=='noartist')}}).filter(t=>t.n);
   const vv=vs.map((v,k)=>({v,k,yt:ytid(v.uri)})).filter(x=>x.yt).map(x=>{const vn=norm(x.v.title);const hm=(x.v.title||'').match(/[_\[\(]([A-Da-d]{1,2}\d{0,2}|\d{1,2})[_\]\)]/)||(x.v.title||'').match(/[\s_-]([A-D]\d{0,2})\s*$/);return{...x,vn,vw:new Set(vn.split(' ')),sq:vn.replace(/ /g,''),d:sec(x.v.duration),ph:hm?hm[1].toLowerCase():''}});
   // 「Untitled」など曲名が汎用的なトラックは、曲名では見分けられないので、トラックのアーティスト名が動画タイトルに含まれるかで対応付ける
   vv.forEach(x=>{x.M=tr.filter(t=>t.g&&t.an.some(a=>x.sq.includes(a)))});
@@ -465,7 +466,7 @@ function orderVideos(vs,tl){
   const asg=new Map(),usedT=new Set();
   pairs.forEach(p=>{if(!asg.has(p.x.k)&&!usedT.has(p.t.i)){asg.set(p.x.k,p);usedT.add(p.t.i)}});
   pairs.forEach(p=>{if(!asg.has(p.x.k)&&p.ts>0)asg.set(p.x.k,p)});
-  const out=vv.map(x=>{if(x.full)return{yt:x.yt,title:x.v.title,tt:'',pos:'',ti:1e5+x.k,k:x.k,sc:0,d:x.d||0,full:true};const p=asg.get(x.k),t=p&&p.t;return{yt:x.yt,ta:t?t.ta:'',title:x.v.title,tt:t?t.title:'',pos:t?t.pos:'',ti:t?t.i:1e6+x.k,k:x.k,sc:p?p.sc:0,d:x.d||0}});
+  const out=vv.map(x=>{if(x.full)return{yt:x.yt,title:x.v.title,tt:'',pos:'',ti:1e5+x.k,k:x.k,sc:0,d:x.d||0,full:true};const p=asg.get(x.k),t=p&&p.t;return{yt:x.yt,ta:t?t.ta:'',rx:t?t.rx:'',title:x.v.title,tt:t?t.title:'',pos:t?t.pos:'',ti:t?t.i:1e6+x.k,k:x.k,sc:p?p.sc:0,d:x.d||0}});
   out.sort((a,b)=>a.ti-b.ti||a.k-b.k);
   return out;
 }
@@ -543,7 +544,7 @@ function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random
 // 数字だけで並べる並び替え用: 文字列の最初の数字（0の数は無視）。数字がなければ最後
 const numOf=s=>{const m=String(s||'').match(/\d+/);return m?parseInt(m[0],10):Infinity};
 function cmpTrack(k,d,sp){
-  const F={ttl:'ttl',alb:'rt',art:'ar'};
+  const F={ttl:'ttl',alb:'rt',art:'ar',aa:'aa',rx:'rx'};
   const cn=(a,b)=>cmpCat(a.cat,b.cat);
   return (a,b)=>{
     let c=0;
@@ -618,14 +619,14 @@ function vids(r){
   }
   return vs.filter(v=>!excluded.has(r.id+':'+v.yt));
 }
-function mkNv(r,n){return{rid:r.id,yt:'nv'+n.ti,nv:true,vt:'',tt:n.title,ttl:n.title,pos:n.pos,cat:r.catno,rt:r.title,ar:n.ta||r.artist,yr:r.year}}
+function mkNv(r,n){return{rid:r.id,yt:'nv'+n.ti,nv:true,vt:'',tt:n.title,ttl:n.title,pos:n.pos,cat:r.catno,rt:r.title,ar:n.ta||r.artist,aa:r.artist,rx:n.rx||'',yr:r.year}}
 function relItems(r){
   const o=vids(r).map(v=>mkItem(r,v));
   if(!$('nov').checked&&r.nov&&r.nov.length){const W=winners();r.nov.forEach(n=>{if(W.nv.has(r.id+':nv'+n.ti)&&!excluded.has(r.id+':nv'+n.ti))o.push(mkNv(r,n))})}
   return o;
 }
-function mkItem(r,v){if(v.full){const f=(r.title||'')+' (Full Album)';return{rid:r.id,yt:v.yt,vt:v.title,tt:f,ttl:f,full:true,pos:'',cat:r.catno,rt:r.title,ar:r.artist,yr:r.year}}
-  return{rid:r.id,yt:v.yt,vt:v.title,tt:v.tt,ttl:titleMode==='video'?v.title:(v.tt||v.title),pos:v.pos,cat:r.catno,rt:r.title,ar:v.ta||r.artist,yr:r.year}}
+function mkItem(r,v){if(v.full){const f=(r.title||'')+' (Full Album)';return{rid:r.id,yt:v.yt,vt:v.title,tt:f,ttl:f,full:true,pos:'',cat:r.catno,rt:r.title,ar:r.artist,aa:r.artist,rx:'',yr:r.year}}
+  return{rid:r.id,yt:v.yt,vt:v.title,tt:v.tt,ttl:titleMode==='video'?v.title:(v.tt||v.title),pos:v.pos,cat:r.catno,rt:r.title,ar:v.ta||r.artist,aa:r.artist,rx:v.rx||'',yr:r.year}}
 function addToQueue(rel){
   const items=relItems(rel);
   if(!items.length)return;
@@ -702,14 +703,15 @@ function renderQ(){
   const ul=$('q'),st=ul.scrollTop;ul.innerHTML='';
   queue.forEach((t,i)=>{
     const li=document.createElement('li');li.tabIndex=0;li.id='q'+i;li.draggable=true;
-    li.innerHTML='<span class="gr" title="ドラッグで並べ替え">⠿</span><span class="mono"></span><span class="mono"></span><span class="mono"></span><span></span><span></span><span></span><button class="del" title="この曲を除外" aria-label="この曲を除外">✕</button>';
+    li.innerHTML='<span class="gr" title="ドラッグで並べ替え">⠿</span><span class="mono"></span><span class="mono"></span><span class="mono"></span><span></span><span></span><span></span><span></span><span></span><button class="del" title="この曲を除外" aria-label="この曲を除外">✕</button>';
     const c=li.children;
     c[1].textContent=t.yr||'';c[2].textContent=t.cat||'';
     c[3].textContent=t.pos||'';c[4].textContent=t.ttl;if(t.nv){li.classList.add('nv');li.title='Discogsに動画が登録されていない曲です（再生されません）'}c[5].textContent=t.rt;c[6].textContent=t.ar;
-    [4,5,6].forEach(n=>c[n].title=c[n].textContent);
+    c[7].textContent=t.aa||'';c[8].textContent=t.rx||'';
+    [4,5,6,7,8].forEach(n=>c[n].title=c[n].textContent);
     c[4].title=c[4].textContent+'\n動画: '+t.vt;
     if(titleMode==='track'&&!t.tt){c[4].style.fontStyle='italic';c[4].title='トラックと対応付けできなかったため、動画タイトルを表示しています\n動画: '+t.vt}
-    c[7].onclick=e=>{e.stopPropagation();removeIdx(sel.has(i)?new Set(sel):new Set([i]))};
+    c[9].onclick=e=>{e.stopPropagation();removeIdx(sel.has(i)?new Set(sel):new Set([i]))};
     li.onclick=e=>{
       if(e.shiftKey&&anchor>=0){
         if(!(e.ctrlKey||e.metaKey))sel.clear();
@@ -813,16 +815,16 @@ const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe
 
 // 再生リストの列幅を、見出しの境目をドラッグして変えられるようにする（ダブルクリックで初期値に戻す）
 (()=>{
-  const DEF=[22,48,84,44,220,150,150,28],MIN=[22,30,40,30,60,60,60,28];
+  const DEF=[22,48,84,44,220,150,150,150,130,28],MIN=[22,30,40,30,60,60,60,60,60,28];
   let W=DEF.slice();
-  try{const v=JSON.parse(store.get('dc_cols')||'null');if(Array.isArray(v)&&v.length===8&&v.every(x=>x>=0))W=v.map((x,i)=>Math.max(MIN[i],x))}catch(e){}
+  try{const v=JSON.parse(store.get('dc_cols')||'null');if(Array.isArray(v)&&v.length===10&&v.every(x=>x>=0))W=v.map((x,i)=>Math.max(MIN[i],x))}catch(e){}
   const wrap=$('qwrap'),head=$('qhead'),hs=[];
   const apply=()=>{
     wrap.style.setProperty('--cols',W.map(x=>x+'px').join(' '));
-    wrap.firstElementChild.style.minWidth=(W.reduce((a,b)=>a+b,0)+8*7+8+4)+'px';
+    wrap.firstElementChild.style.minWidth=(W.reduce((a,b)=>a+b,0)+8*9+8+4)+'px';
     let x=4;W.forEach((w,i)=>{x+=w;if(hs[i])hs[i].style.left=(x+4-3.5)+'px';x+=8});
   };
-  for(let c=1;c<=6;c++){
+  for(let c=1;c<=8;c++){
     const h=document.createElement('b');h.className='rz';h.title='ドラッグで列の幅を変更（ダブルクリックで元に戻す）';
     head.appendChild(h);hs[c]=h;
     h.onpointerdown=e=>{
