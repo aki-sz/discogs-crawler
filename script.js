@@ -429,7 +429,7 @@ function orderVideos(vs,tl){
   const asg=new Map(),usedT=new Set();
   pairs.forEach(p=>{if(!asg.has(p.x.k)&&!usedT.has(p.t.i)){asg.set(p.x.k,p);usedT.add(p.t.i)}});
   pairs.forEach(p=>{if(!asg.has(p.x.k)&&p.ts>0)asg.set(p.x.k,p)});
-  const out=vv.map(x=>{const p=asg.get(x.k),t=p&&p.t;return{yt:x.yt,title:x.v.title,tt:t?t.title:'',pos:t?t.pos:'',ti:t?t.i:1e6+x.k,k:x.k,sc:p?p.sc:0}});
+  const out=vv.map(x=>{const p=asg.get(x.k),t=p&&p.t;return{yt:x.yt,title:x.v.title,tt:t?t.title:'',pos:t?t.pos:'',ti:t?t.i:1e6+x.k,k:x.k,sc:p?p.sc:0,d:x.d||0}});
   out.sort((a,b)=>a.ti-b.ti||a.k-b.k);
   return out;
 }
@@ -525,6 +525,7 @@ function songKey(v){
   }
   return norm(t.replace(ANYBR,''))||norm(t.replace(KEYVAR,''));
 }
+const DUR_GAP=60; // 秒。これより長さが違う動画は、同じ曲名でも別の曲として残す
 let wFor=null,wLen=-1,wRes=null,wFlag='';
 const rmxHide=v=>(v.rk==='own'&&$('exown').checked)||(v.rk==='other'&&$('exother').checked);
 function winners(){
@@ -539,17 +540,23 @@ function winners(){
     const sk=songKey(v),key=sk?artKey(r.artist)+'|'+sk:'';
     const rk=-Math.min(v.ti,999)*10+(v.sc||0)-(VAR.test(v.tt||v.title||'')?.5:0)-(r.year||9999)*.01;
     const id=r.id+':'+v.yt;
-    all.push({id,key});
-    if(key){const b=best.get(key);if(!b||rk>b.rk)best.set(key,{id,rk})}
+    all.push({id,key,rk,d:v.d||0});
   })});
-  const W=new Set(),nv=new Set(),have=new Set([...best.keys()]),seenNv=new Set();
+  // 同じ曲キーの中で、長さが大きく違う（DUR_GAP秒を超える）ものは別の曲として残す。長さが不明なものは、同じ曲とみなす
+  const byKey=new Map(),chosen=new Set(),dupOf=new Map();
+  all.forEach(x=>{if(x.drop||!x.key)return;if(!byKey.has(x.key))byKey.set(x.key,[]);byKey.get(x.key).push(x)});
+  byKey.forEach(l=>{
+    l.sort((a,b)=>b.rk-a.rk);const win=[];
+    l.forEach(x=>{const w=win.find(c=>!c.d||!x.d||Math.abs(c.d-x.d)<=DUR_GAP);if(w)dupOf.set(x.id,w.id);else{win.push(x);chosen.add(x.id)}});
+  });
+  const W=new Set(),nv=new Set(),have=new Set([...byKey.keys()]),seenNv=new Set();
   loaded.slice().sort((a,b)=>cmpCat(a.catno,b.catno)||(a.year||9999)-(b.year||9999)||a.id-b.id).forEach(r=>(r.nov||[]).forEach(n=>{
     if(rmxHide(n))return;
     const sk=songKey({tt:n.title}),k=sk?artKey(r.artist)+'|'+sk:'';
     if(k&&$('dedup').checked){if(have.has(k)||seenNv.has(k))return;seenNv.add(k)}
     nv.add(r.id+':nv'+n.ti);
   }));
-  all.forEach(x=>{if(x.drop)return;const w=!x.key||best.get(x.key).id===x.id;if(w){W.add(x.id);info.set(x.id,{key:x.key,why:'表示'})}else info.set(x.id,{key:x.key,why:'非表示：同じ曲の別動画が優先（'+best.get(x.key).id+'）'})});
+  all.forEach(x=>{if(x.drop)return;const w=!x.key||chosen.has(x.id);if(w){W.add(x.id);info.set(x.id,{key:x.key,why:'表示'})}else info.set(x.id,{key:x.key,why:'非表示：同じ曲の別動画が優先（'+dupOf.get(x.id)+'）'})});
   wRes={W,nv,info,removed:all.length-W.size+dupYt};wFor=loaded;wLen=loaded.length;wFlag=fl;
   return wRes;
 }
