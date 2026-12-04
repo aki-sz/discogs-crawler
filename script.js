@@ -404,8 +404,10 @@ function flat(tl){const o=[];(tl||[]).forEach(t=>{if(t.sub_tracks&&t.sub_tracks.
 const VAR=/\b(remix|rmx|live|edit|dub|instrumental|acoustic|cover|reprise|demo|version|vip|rework|bootleg)\b|リミックス|ライブ|インスト/i;
 const sec=v=>{if(v==null||v==='')return 0;if(typeof v==='number')return v;const p=String(v).split(':').map(Number);return p.some(isNaN)?0:p.reduce((a,n)=>a*60+n,0)};
 function orderVideos(vs,tl){
-  const tr=flat(tl).map((t,i)=>{const n=norm(t.title),b=norm((t.title||'').replace(/[\(\[（【][^\)\]）】]*[\)\]）】]/g,'')),bw=new Set(b.split(' '));return{i,title:t.title,pos:t.position||'',n,b,w:new Set(n.split(' ')),qw:new Set(n.split(' ').filter(x=>x&&!bw.has(x))),d:sec(t.duration)}}).filter(t=>t.n);
-  const vv=vs.map((v,k)=>({v,k,yt:ytid(v.uri)})).filter(x=>x.yt).map(x=>{const vn=norm(x.v.title);const hm=(x.v.title||'').match(/[_\[\(]([A-Da-d]{1,2}\d{0,2}|\d{1,2})[_\]\)]/);return{...x,vn,vw:new Set(vn.split(' ')),d:sec(x.v.duration),ph:hm?hm[1].toLowerCase():''}});
+  const tr=flat(tl).map((t,i)=>{const n=norm(t.title),b=norm((t.title||'').replace(/[\(\[（【][^\)\]）】]*[\)\]）】]/g,'')),bw=new Set(b.split(' '));return{i,title:t.title,pos:t.position||'',n,b,w:new Set(n.split(' ')),qw:new Set(n.split(' ').filter(x=>x&&!bw.has(x))),d:sec(t.duration),g:GENERIC.test(norm(t.title)),an:(t.ow||[]).map(a=>norm(cleanName(a[1])).replace(/ /g,'')).filter(a=>a.length>=4&&a!=='various'&&a!=='unknownartist'&&a!=='noartist')}}).filter(t=>t.n);
+  const vv=vs.map((v,k)=>({v,k,yt:ytid(v.uri)})).filter(x=>x.yt).map(x=>{const vn=norm(x.v.title);const hm=(x.v.title||'').match(/[_\[\(]([A-Da-d]{1,2}\d{0,2}|\d{1,2})[_\]\)]/)||(x.v.title||'').match(/[\s_-]([A-D]\d{0,2})\s*$/);return{...x,vn,vw:new Set(vn.split(' ')),sq:vn.replace(/ /g,''),d:sec(x.v.duration),ph:hm?hm[1].toLowerCase():''}});
+  // 「Untitled」など曲名が汎用的なトラックは、曲名では見分けられないので、トラックのアーティスト名が動画タイトルに含まれるかで対応付ける
+  vv.forEach(x=>{x.M=tr.filter(t=>t.g&&t.an.some(a=>x.sq.includes(a)))});
   const pairs=[];
   vv.forEach(x=>{
     const near=x.d?tr.filter(u=>u.d&&Math.abs(u.d-x.d)<=5).length:0;
@@ -418,6 +420,7 @@ function orderVideos(vs,tl){
         if(hb){const q=[...t.qw],qo=q.length?q.filter(w=>x.vw.has(w)).length/q.length:1;ts=.6+.3*qo-Math.min(Math.max(x.vn.length-t.b.length,0),200)/20000}
         else{const it=[...t.w].filter(w=>x.vw.has(w)).length,j=it/(new Set([...t.w,...x.vw]).size||1);if(j>=.5)ts=j}
       }
+      if(ts===0&&t.g&&x.M.includes(t))ts=.75/x.M.length;
       if(x.ph&&x.ph===String(t.pos||'').toLowerCase())ts=Math.max(ts,.7)+.5;
       let ds=0;
       if(x.d&&t.d){const df=Math.abs(x.d-t.d);ds=df<=2?.8:df<=5?.5:df<=10?.25:0}
