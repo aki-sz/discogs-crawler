@@ -74,3 +74,8 @@ button[aria-pressed=true]{background:var(--acc);color:var(--accink);border-color
 #q li.nv .mono{color:inherit}
 @media (prefers-color-scheme:dark){#q li.nv{color:#ff6b6b}}
 #q li.nv.cur{color:var(--accink)}
+
+#qhead{position:relative}
+.rz{position:absolute;top:0;bottom:0;width:7px;cursor:col-resize;touch-action:none}
+.rz::after{content:'';position:absolute;left:3px;top:5px;bottom:5px;width:1px;background:var(--line)}
+.rz:hover::after{background:var(--ink);width:2px;left:2px}

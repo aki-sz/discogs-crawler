@@ -810,3 +810,29 @@ window.onYouTubeIframeAPIReady=()=>{
   }});
 };
 const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';document.head.appendChild(sc);
+
+// 再生リストの列幅を、見出しの境目をドラッグして変えられるようにする（ダブルクリックで初期値に戻す）
+(()=>{
+  const DEF=[22,48,84,44,220,150,150,28],MIN=[22,30,40,30,60,60,60,28];
+  let W=DEF.slice();
+  try{const v=JSON.parse(store.get('dc_cols')||'null');if(Array.isArray(v)&&v.length===8&&v.every(x=>x>=0))W=v.map((x,i)=>Math.max(MIN[i],x))}catch(e){}
+  const wrap=$('qwrap'),head=$('qhead'),hs=[];
+  const apply=()=>{
+    wrap.style.setProperty('--cols',W.map(x=>x+'px').join(' '));
+    wrap.firstElementChild.style.minWidth=(W.reduce((a,b)=>a+b,0)+8*7+8+4)+'px';
+    let x=4;W.forEach((w,i)=>{x+=w;if(hs[i])hs[i].style.left=(x+4-3.5)+'px';x+=8});
+  };
+  for(let c=1;c<=6;c++){
+    const h=document.createElement('b');h.className='rz';h.title='ドラッグで列の幅を変更（ダブルクリックで元に戻す）';
+    head.appendChild(h);hs[c]=h;
+    h.onpointerdown=e=>{
+      e.preventDefault();e.stopPropagation();
+      const x0=e.clientX,w0=W[c];h.setPointerCapture(e.pointerId);
+      h.onpointermove=ev=>{W[c]=Math.max(MIN[c],Math.round(w0+ev.clientX-x0));apply()};
+      h.onpointerup=()=>{h.onpointermove=h.onpointerup=null;store.set('dc_cols',JSON.stringify(W))};
+    };
+    h.onclick=e=>e.stopPropagation();
+    h.ondblclick=()=>{W[c]=DEF[c];apply();store.set('dc_cols',JSON.stringify(W))};
+  }
+  apply();
+})();
