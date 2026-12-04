@@ -702,7 +702,7 @@ function moveBlock(set,at){
   renderQ();if(cur>=0)playAt(cur,true);setRestore();
 }
 function renderQ(){
-  const ul=$('q'),st=ul.scrollTop;ul.innerHTML='';
+  const ul=$('q'),sc=$('qwrap'),st=sc.scrollTop;ul.innerHTML='';
   queue.forEach((t,i)=>{
     const li=document.createElement('li');li.tabIndex=0;li.id='q'+i;li.draggable=true;
     li.innerHTML='<span class="gr" title="ドラッグで並べ替え">⠿</span><span class="mono"></span><span class="mono"></span><span class="mono"></span><span></span><span></span><span></span><span></span><span></span><button class="del" title="この曲を除外" aria-label="この曲を除外">✕</button>';
@@ -745,7 +745,7 @@ function renderQ(){
     li.ondragend=()=>{dragSet=null;clearMarks()};
     ul.appendChild(li);
   });
-  ul.scrollTop=st;
+  sc.scrollTop=st;
   paintSel();
 }
 function removeIdx(set){
