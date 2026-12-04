@@ -526,20 +526,52 @@ function fillYears(sel,lo,hi){
   sel.innerHTML='<option value="">指定なし</option>';
   for(let y=lo;y<=hi;y++){const o=document.createElement('option');o.value=y;o.textContent=y+'年';sel.append(o)}
 }
+let yearsRun=0;
 async function loadYears(){
-  const lid=getId('labels'),aid=getId('artists');
-  const base=/^\d+$/.test(lid)?'/labels/'+lid+'/releases':(/^\d+$/.test(aid)?'/artists/'+aid+'/releases':null);
-  if(!base)return;
+  if(busy)return;
+  const run=++yearsRun,lid=getId('labels'),aid=getId('artists');
+  const lab=/^\d+$/.test(lid),art=/^\d+$/.test(aid);
+  if(!lab&&!art)return;
+  const stale=()=>run!==yearsRun;
   status('リリース年の範囲を取得中…');
   try{
-    const g=async o=>(await api(base+'?per_page=100&sort=year&sort_order='+o)).releases.map(r=>r.year).filter(y=>y>0);
-    const a=await g('asc');await sleep(1100);const z=await g('desc');
-    if(!a.length||!z.length){status('リリース年の情報がありません。',1);return}
-    const lo=Math.min(...a),hi=Math.max(...z);
+    // レーベルを選んでいるときはレーベルの一覧、アーティストだけのときは、本人（エイリアス・グループを含める指定なら、それらも）の一覧から範囲を求める
+    const ids=[];
+    if(!lab){
+      ids.push(aid);
+      if($('alias').checked||$('grp').checked){
+        const d=await api('/artists/'+aid);await sleep(1100);if(stale())return;
+        const al=d.aliases||[];
+        if($('alias').checked)al.forEach(x=>ids.push(String(x.id)));
+        if($('grp').checked){
+          const gr=[...(d.groups||[])];
+          for(const a of al.slice(0,15)){
+            status('別名義のグループを確認中… '+cleanName(a.name));
+            try{const ad=await api('/artists/'+a.id);(ad.groups||[]).forEach(x=>{if(!gr.some(y=>y.id===x.id))gr.push(x)})}catch(e){}
+            await sleep(1100);if(stale())return;
+          }
+          gr.forEach(x=>ids.push(String(x.id)));
+        }
+      }
+    }
+    const bases=lab?['/labels/'+lid+'/releases']:[...new Set(ids)].map(i=>'/artists/'+i+'/releases');
+    let lo=Infinity,hi=-Infinity;
+    for(let k=0;k<bases.length;k++){
+      status('リリース年の範囲を取得中…'+(bases.length>1?' '+(k+1)+'/'+bases.length:''));
+      const g=async o=>(await api(bases[k]+'?per_page=100&sort=year&sort_order='+o)).releases.map(r=>r.year).filter(y=>y>0);
+      const a=await g('asc');await sleep(1100);const z=await g('desc');
+      if(stale())return;
+      if(a.length)lo=Math.min(lo,...a);
+      if(z.length)hi=Math.max(hi,...z);
+      if(k<bases.length-1)await sleep(1100);
+    }
+    if(!isFinite(lo)||!isFinite(hi)){status('リリース年の情報がありません。',1);return}
     fillYears($('y1'),lo,hi);fillYears($('y2'),lo,hi);
     status('リリース年の範囲：'+lo+'〜'+hi+'年');
-  }catch(e){status(e.message,1)}
+  }catch(e){if(!stale())status(e.message,1)}
 }
+// 「エイリアスを含める」「グループの楽曲を含める」を切り替えたら、アーティストだけの検索では、開始年・終了年を取得し直す
+$('alias').onchange=$('grp').onchange=()=>{if(!getId('labels')&&getId('artists'))loadYears()};
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 // 数字だけで並べる並び替え用: 文字列の最初の数字（0の数は無視）。数字がなければ最後
 const numOf=s=>{const m=String(s||'').match(/\d+/);return m?parseInt(m[0],10):Infinity};
