@@ -290,7 +290,7 @@ $('go').onclick=async()=>{
     const tf=(aid||aq)?(t=>{
       const ow=t.ow.some(([i,n])=>mt(i,n));
       let rm=t.rm.length>0,rmM=t.rm.some(([i,n])=>mt(i,n));
-      {const m=(t.title||'').match(/\(([^()]*?)\s*(?:remix|rmx)[^()]*\)/i);if(m){rm=true;if(tn&&m[1]&&tn(m[1]))rmM=true}}
+      {const m=(t.title||'').match(/\(([^()]*?)\s*(?:remix|rmx|rework|bootleg)[^()]*\)/i);if(m){rm=true;if(tn&&m[1]&&tn(m[1]))rmM=true}}
       if(rmM)return 'own';
       if(ow)return rm?'other':'ok';
       return '';
@@ -515,15 +515,24 @@ function cmpTrack(k,d){
   };
 }
 const KEYVAR=/\s*[\(\[\{（【][^\)\]\}）】]*?(?:\b(?:remix|rmx|live|edit|dub|instrumental|acoustic|cover|reprise|demo|version|vip|rework|bootleg|mix|radio|extended|original|remaster|official|video|audio|lyric|hd)\b|リミックス|ライブ|インスト)[^\)\]\}）】]*[\)\]\}）】]/gi;
+const NOISEBR=/^(original(\s+(mix|version))?|album\s+(version|mix)|official.*|lyrics?(\s+video)?|(music\s+)?video|audio|visuali[sz]er|hd|hq|4k|\d{4}|free\s+download|out\s+now|preview|premiere|full\s+(track|song)|vinyl(\s+rip)?|[a-d]{1,2}\d{0,2}|\d{1,2})$/i;
+const noiseBr=c=>NOISEBR.test(c)||/^[A-Z]{2,6}\s?-?\d{1,4}[A-Z]{0,2}$/.test(c); // 後者はカタログ番号の付記（例: BABY 33AA）。大文字のみ
 const ANYBR=/\s*[\(\[\{（【][^\)\]\}）】]*[\)\]\}）】]/g;
 const artKey=a=>norm((a||'').split(/\s*(?:,|&|\+|\bft\.?|\bfeat\.?|\bfeaturing\b|\bvs\.?|\bx\b|\band\b|\bwith\b)\s*/i)[0]);
+// 「Untitled」「Intro」など、どのリリースにもある汎用的な曲名は、リリース・位置ごとに別の曲として扱う（重複除外で消えないようにする）
+const GENERIC=/^(untitled|unknown|no title|untitled track|無題|track|intro|outro|interlude|skit|bonus|bonus track)( \d+)?$/;
+function dupKey(r,sk,pos){
+  if(!sk)return '';
+  return artKey(r.artist)+'|'+sk+(GENERIC.test(sk)||/^(track|untitled) ?\d*$/.test(sk)?'|r'+r.id+'|'+(pos||''):'');
+}
 function songKey(v){
   let t=v.tt||v.title||'';
   if(!v.tt){
     const i=t.search(/\s[-–—]\s/);if(i>0)t=t.slice(i).replace(/^\s[-–—]\s/,'');
     t=t.split(/\s[|｜\/]\s/)[0];
   }
-  return norm(t.replace(ANYBR,''))||norm(t.replace(KEYVAR,''));
+  // リミックスや別バージョンの表記は残す（別の曲として扱う）。(Original Mix) や年、カタログ番号などの付記だけを取り除く
+  return norm(t.replace(/\s*[\(\[\{（【]([^\)\]\}）】]*)[\)\]\}）】]/g,(m,c)=>noiseBr(c.trim())?'':m))||norm(t);
 }
 const DUR_GAP=60; // 秒。これより長さが違う動画は、同じ曲名でも別の曲として残す
 let wFor=null,wLen=-1,wRes=null,wFlag='';
@@ -537,7 +546,7 @@ function winners(){
     if(hasM&&v.ti>=1e6){all.push({id:r.id+':'+v.yt,key:'',drop:true});info.set(r.id+':'+v.yt,{key:'',why:'非表示：トラックに対応付けできず'});return}
     if(seen.has(v.yt)){dupYt++;info.set(r.id+':'+v.yt,{key:'',why:'非表示：同じYouTube動画が既にある'});return}
     seen.add(v.yt);
-    const sk=songKey(v),key=sk?artKey(r.artist)+'|'+sk:'';
+    const key=dupKey(r,songKey(v),v.pos);
     const rk=-Math.min(v.ti,999)*10+(v.sc||0)-(VAR.test(v.tt||v.title||'')?.5:0)-(r.year||9999)*.01;
     const id=r.id+':'+v.yt;
     all.push({id,key,rk,d:v.d||0});
@@ -552,7 +561,7 @@ function winners(){
   const W=new Set(),nv=new Set(),have=new Set([...byKey.keys()]),seenNv=new Set();
   loaded.slice().sort((a,b)=>cmpCat(a.catno,b.catno)||(a.year||9999)-(b.year||9999)||a.id-b.id).forEach(r=>(r.nov||[]).forEach(n=>{
     if(rmxHide(n))return;
-    const sk=songKey({tt:n.title}),k=sk?artKey(r.artist)+'|'+sk:'';
+    const k=dupKey(r,songKey({tt:n.title}),n.pos);
     if(k&&$('dedup').checked){if(have.has(k)||seenNv.has(k))return;seenNv.add(k)}
     nv.add(r.id+':nv'+n.ti);
   }));
