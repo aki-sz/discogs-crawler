@@ -404,10 +404,14 @@ function flat(tl){const o=[];(tl||[]).forEach(t=>{if(t.sub_tracks&&t.sub_tracks.
 const VAR=/\b(remix|rmx|live|edit|dub|instrumental|acoustic|cover|reprise|demo|version|vip|rework|bootleg)\b|リミックス|ライブ|インスト/i;
 const sec=v=>{if(v==null||v==='')return 0;if(typeof v==='number')return v;const p=String(v).split(':').map(Number);return p.some(isNaN)?0:p.reduce((a,n)=>a*60+n,0)};
 function orderVideos(vs,tl){
-  const tr=flat(tl).map((t,i)=>{const n=norm(t.title),b=norm((t.title||'').replace(/[\(\[（【][^\)\]）】]*[\)\]）】]/g,'')),bw=new Set(b.split(' '));return{i,title:t.title,pos:t.position||'',n,b,w:new Set(n.split(' ')),qw:new Set(n.split(' ').filter(x=>x&&!bw.has(x))),d:sec(t.duration),g:GENERIC.test(norm(t.title)),an:(t.ow||[]).map(a=>norm(cleanName(a[1])).replace(/ /g,'')).filter(a=>a.length>=4&&a!=='various'&&a!=='unknownartist'&&a!=='noartist')}}).filter(t=>t.n);
+  const tr=flat(tl).map((t,i)=>{const n=norm(t.title),b=norm((t.title||'').replace(/[\(\[（【][^\)\]）】]*[\)\]）】]/g,'')),bw=new Set(b.split(' '));return{i,title:t.title,pos:t.position||'',n,b,w:new Set(n.split(' ')),qw:new Set(n.split(' ').filter(x=>x&&!bw.has(x))),d:sec(t.duration),sq:n.replace(/ /g,''),g:GENERIC.test(norm(t.title)),an:(t.ow||[]).map(a=>norm(cleanName(a[1])).replace(/ /g,'')).filter(a=>a.length>=4&&a!=='various'&&a!=='unknownartist'&&a!=='noartist')}}).filter(t=>t.n);
   const vv=vs.map((v,k)=>({v,k,yt:ytid(v.uri)})).filter(x=>x.yt).map(x=>{const vn=norm(x.v.title);const hm=(x.v.title||'').match(/[_\[\(]([A-Da-d]{1,2}\d{0,2}|\d{1,2})[_\]\)]/)||(x.v.title||'').match(/[\s_-]([A-D]\d{0,2})\s*$/);return{...x,vn,vw:new Set(vn.split(' ')),sq:vn.replace(/ /g,''),d:sec(x.v.duration),ph:hm?hm[1].toLowerCase():''}});
   // 「Untitled」など曲名が汎用的なトラックは、曲名では見分けられないので、トラックのアーティスト名が動画タイトルに含まれるかで対応付ける
   vv.forEach(x=>{x.M=tr.filter(t=>t.g&&t.an.some(a=>x.sq.includes(a)))});
+  // 動画のほとんどに入っている曲名（例: カタログ番号と同じ曲名「Nazdar Bazar 06」）は、その曲を見分ける手がかりにならない
+  const hitT=(x,t)=>/[^\x00-\x7f]/.test(t.n)?x.vn.includes(t.n):(' '+x.vn+' ').includes(' '+t.n+' ');
+  const common=new Set();
+  if(tr.length>=2&&vv.length>=3)tr.forEach(t=>{if(!t.g&&vv.filter(x=>hitT(x,t)).length>=Math.max(2,Math.ceil(vv.length*.6)))common.add(t.i)});
   // アルバム／EP全曲が入った動画の判定（再生時間が全曲の合計に近い／複数の曲名・アーティスト名が入っている／「Full Album」等の表記）
   const sumD=tr.reduce((a,t)=>a+t.d,0),maxD=Math.max(0,...tr.map(t=>t.d));
   vv.forEach(x=>{
@@ -417,12 +421,14 @@ function orderVideos(vs,tl){
     if(x.d&&tr.every(t=>t.d>0)&&x.d>=sumD*.85&&x.d>=maxD*1.5){x.full=true;return}
     const bases=[];
     tr.forEach(t=>{
-      if(t.g)return;
-      const hit=/[^\x00-\x7f]/.test(t.n)?x.vn.includes(t.n):(' '+x.vn+' ').includes(' '+t.n+' ');
+      if(t.g||common.has(t.i))return;
+      const hit=hitT(x,t);
       if(hit&&!bases.some(b=>b===t.b||(' '+b+' ').includes(' '+t.b+' ')||(' '+t.b+' ').includes(' '+b+' ')))bases.push(t.b);
     });
     const gen=new Set();
     x.M.forEach(t=>gen.add(t.an.join('|')));
+    // 長さが分かるのに、全曲の合計の6割に満たない動画は、全曲入りとはみなさない
+    if(x.d&&tr.every(t=>t.d>0)&&x.d<sumD*.6)return;
     if(bases.length+gen.size>=2&&bases.length+gen.size>=Math.ceil(tr.length*.6))x.full=true;
   });
   const pairs=[];
@@ -437,6 +443,8 @@ function orderVideos(vs,tl){
         if(hb){const q=[...t.qw],qo=q.length?q.filter(w=>x.vw.has(w)).length/q.length:1;ts=.6+.3*qo-Math.min(Math.max(x.vn.length-t.b.length,0),200)/20000}
         else{const it=[...t.w].filter(w=>x.vw.has(w)).length,j=it/(new Set([...t.w,...x.vw]).size||1);if(j>=.5)ts=j}
       }
+      // 「K.A.O.S」と「Kaos」のように、記号や空白の違いだけの曲名も一致とみなす
+      if(ts===0&&t.sq.length>=4&&x.sq.includes(t.sq))ts=.8;
       if(ts===0&&t.g&&x.M.includes(t))ts=.75/x.M.length;
       if(x.ph&&x.ph===String(t.pos||'').toLowerCase())ts=Math.max(ts,.7)+.5;
       let ds=0;
@@ -445,6 +453,12 @@ function orderVideos(vs,tl){
       if(ts>0||(ds>=.5&&near===1))pairs.push({x,t,ts,sc:ts+ds-pen});
     });
   });
+  // 共通の曲名にしか合わない動画が、その曲に引き寄せられないようにする（他の曲に具体的に合うなら、共通の曲名の点を下げる）
+  if(common.size){
+    const specific=new Set();
+    pairs.forEach(p=>{if(!common.has(p.t.i)&&p.ts>=.6)specific.add(p.x.k)});
+    pairs.forEach(p=>{if(common.has(p.t.i)&&specific.has(p.x.k)&&p.ts>.3){const d=p.ts-.3;p.ts=.3;p.sc-=d}});
+  }
   pairs.sort((a,b)=>b.sc-a.sc);
   const asg=new Map(),usedT=new Set();
   pairs.forEach(p=>{if(!asg.has(p.x.k)&&!usedT.has(p.t.i)){asg.set(p.x.k,p);usedT.add(p.t.i)}});
